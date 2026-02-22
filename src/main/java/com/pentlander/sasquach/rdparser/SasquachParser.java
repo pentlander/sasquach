@@ -447,9 +447,6 @@ public class SasquachParser {
       return operatorStack.isEmpty();
     }
 
-    public boolean operandsEmpty() {
-      return operandStack.isEmpty();
-    }
 
     public Operator peekOperator() {
       return operatorStack.getLast();

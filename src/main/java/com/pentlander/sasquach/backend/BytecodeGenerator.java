@@ -27,9 +27,6 @@ public class BytecodeGenerator {
   }
 
   static class CodeGenerationException extends RuntimeException {
-    CodeGenerationException(Node node, Exception cause) {
-      super(node.toPrettyString(), cause);
-    }
 
     CodeGenerationException(@Nullable TypedNode node, Exception cause) {
       super(node != null ? limitString(node.toPrettyString(), 100) : null, cause);

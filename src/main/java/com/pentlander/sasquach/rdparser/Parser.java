@@ -91,11 +91,6 @@ public class Parser {
     return peek().equals(tokenType);
   }
 
-  /** Check if the current token is any name (TYPE_NAME or VALUE_NAME). */
-  boolean atName() {
-    return at(TokenType.TYPE_NAME) || at(TokenType.VALUE_NAME);
-  }
-
   /** Advance the cursor if the token is any name. */
   boolean eatName() {
     return eat(TokenType.TYPE_NAME) || eat(TokenType.VALUE_NAME);
@@ -322,9 +317,6 @@ public class Parser {
       return children.getFirst().expectToken();
     }
 
-    TreeReader peekTree() {
-      return children.getFirst().expectTree().read();
-    }
 
     @Nullable
     Token eatToken(TokenType tokenType) {
@@ -366,9 +358,6 @@ public class Parser {
       return this;
     }
 
-    List<Child> remaining() {
-      return List.copyOf(children);
-    }
 
     Stream<TreeReader> filterChildren(TreeKind ...treeKinds) {
       var treeKindsSet = Set.of(treeKinds);
