@@ -16,7 +16,7 @@ public class StdlibTest extends BaseTest {
   void test() throws Exception {
     var clazz = compile("""
         Main {
-           main = (): Int -> 1
+           main = fn(): Int -> 1
         }
         """);
 
@@ -31,7 +31,7 @@ public class StdlibTest extends BaseTest {
         Main {
           use std/Int,
 
-          main = (): Boolean -> Int.equals(3, %s)
+          main = fn(): Boolean -> Int.equals(3, %s)
         }
         """.formatted(i));
 
@@ -46,7 +46,7 @@ public class StdlibTest extends BaseTest {
         Main {
           use std/Int,
 
-          main = (): Int -> Int.parse("%s")
+          main = fn(): Int -> Int.parse("%s")
         }
         """.formatted(str));
 
@@ -65,7 +65,7 @@ public class StdlibTest extends BaseTest {
             use std/Int,
             use std/String,
 
-            main = (): Boolean -> {
+            main = fn(): Boolean -> {
               let num = 0 - %d
               String.equals(Int.toString(num), "%s")
             }
@@ -77,7 +77,7 @@ public class StdlibTest extends BaseTest {
             use std/Int,
             use std/String,
 
-            main = (): Boolean -> String.equals(Int.toString(%d), "%s")
+            main = fn(): Boolean -> String.equals(Int.toString(%d), "%s")
           }
           """.formatted(i, expected);
       }
@@ -97,7 +97,7 @@ public class StdlibTest extends BaseTest {
           Main {
             use std/Int,
 
-            main = (): Int -> {
+            main = fn(): Int -> {
               let num = 0 - %d
               Int.abs(num)
             }
@@ -108,7 +108,7 @@ public class StdlibTest extends BaseTest {
           Main {
             use std/Int,
 
-            main = (): Int -> Int.abs(%d)
+            main = fn(): Int -> Int.abs(%d)
           }
           """.formatted(i);
       }
@@ -128,7 +128,7 @@ public class StdlibTest extends BaseTest {
         Main {
           use std/String,
 
-          main = (): Boolean -> String.equals("foo", "%s")
+          main = fn(): Boolean -> String.equals("foo", "%s")
         }
         """.formatted(str));
 
@@ -143,7 +143,7 @@ public class StdlibTest extends BaseTest {
         Main {
           use std/String,
 
-          main = (): Int -> String.length("%s")
+          main = fn(): Int -> String.length("%s")
         }
         """.formatted(str));
 
@@ -157,7 +157,7 @@ public class StdlibTest extends BaseTest {
         Main {
           use std/String,
 
-          main = (): String -> String.concat("hello", " world")
+          main = fn(): String -> String.concat("hello", " world")
         }
         """);
 
@@ -172,7 +172,7 @@ public class StdlibTest extends BaseTest {
         Main {
           use std/String,
 
-          main = (): Boolean -> String.contains("%s", "%s")
+          main = fn(): Boolean -> String.contains("%s", "%s")
         }
         """.formatted(str, substr));
 
@@ -187,7 +187,7 @@ public class StdlibTest extends BaseTest {
           use std/String,
           use std/List,
 
-          main = (): Int -> {
+          main = fn(): Int -> {
             let parts = String.split("a,b,c", ",")
             List.size(parts)
           }
@@ -210,14 +210,14 @@ public class StdlibTest extends BaseTest {
           use std/Char,
           use std/Option,
 
-          main = (): Int -> {
+          main = fn(): Int -> {
             "test"
               |> String.iter()
-              |> Iterator.map((ch) -> Char.toString(ch))
-              |> Iterator.filter((s) -> {
+              |> Iterator.map(fn(ch) -> Char.toString(ch))
+              |> Iterator.filter(fn(s) -> {
                 String.equals(s, "t")
               })
-              |> Iterator.forEach((s) -> { print s })
+              |> Iterator.forEach(fn(s) -> { print s })
               1
           }
         }
@@ -236,11 +236,11 @@ public class StdlibTest extends BaseTest {
           use std/Char,
           use std/Int,
 
-          main = (): Int -> {
+          main = fn(): Int -> {
             "12345"
               |> String.iter()
-              |> Iterator.map((ch) -> Int.parse(Char.toString(ch)))
-              |> Iterator.reduce(0, (sum, num) -> sum + num)
+              |> Iterator.map(fn(ch) -> Int.parse(Char.toString(ch)))
+              |> Iterator.reduce(0, fn(sum, num) -> sum + num)
           }
         }
         """);
@@ -257,11 +257,11 @@ public class StdlibTest extends BaseTest {
           use std/String,
           use std/List,
 
-          main = (): Int -> {
+          main = fn(): Int -> {
             let filtered = "abcde"
               |> String.iter()
-              |> Iterator.filter((ch) -> ch == 'a' || ch == 'c' || ch == 'e')
-              |> Iterator.reduce(0, (count, _) -> count + 1)
+              |> Iterator.filter(fn(ch) -> ch == 'a' || ch == 'c' || ch == 'e')
+              |> Iterator.reduce(0, fn(count, _) -> count + 1)
 
             filtered
           }
@@ -282,9 +282,9 @@ public class StdlibTest extends BaseTest {
           use std/Ref,
 
           // Create a single-element iterator for 'x' chars, empty for others
-          onceIfX = (ch: Char): Iterator.T[Char] -> {
+          onceIfX = fn(ch: Char): Iterator.T[Char] -> {
             let doneRef = Ref.new(false)
-            Iterator.new(() -> {
+            Iterator.new(fn() -> {
               if (Ref.get(doneRef)) {
                 Option.None
               } else {
@@ -298,11 +298,11 @@ public class StdlibTest extends BaseTest {
             })
           },
 
-          main = (): Int -> {
+          main = fn(): Int -> {
             let count = "axbxc"
               |> String.iter()
-              |> Iterator.flatMap((c) -> onceIfX(c))
-              |> Iterator.reduce(0, (count, _) -> count + 1)
+              |> Iterator.flatMap(fn(c) -> onceIfX(c))
+              |> Iterator.reduce(0, fn(count, _) -> count + 1)
 
             count
           }
@@ -320,7 +320,7 @@ public class StdlibTest extends BaseTest {
           use std/Iterator,
           use std/Option,
 
-          main = (): Boolean -> {
+          main = fn(): Boolean -> {
             let iter: Iterator.T[Int] = Iterator.empty()
             let result = Iterator.next(iter)
             let isEmpty = Option.isSome(result) == false
@@ -344,8 +344,8 @@ public class StdlibTest extends BaseTest {
           use std/Map,
           use std/Option,
 
-          main = (): Int -> {
-            let hash = Hash.new((value) -> 0)
+          main = fn(): Int -> {
+            let hash = Hash.new(fn(value) -> 0)
             let map = Map.new(hash)
 
             let mapWithKey = map |> Map.assoc("foo", 1)
@@ -371,8 +371,8 @@ public class StdlibTest extends BaseTest {
 
           type User = { id: Int, name: String },
 
-          main = (): Int -> {
-            let hash = Hash.new((user: User) -> user.id)
+          main = fn(): Int -> {
+            let hash = Hash.new(fn(user: User) -> user.id)
             let map = Map.new(hash)
 
             let user = User { id = 1, name = "Bob", }
@@ -398,8 +398,8 @@ public class StdlibTest extends BaseTest {
           use std/Map,
           use std/Option,
 
-          main = (): Boolean -> {
-            let hash = Hash.new((value) -> 0)
+          main = fn(): Boolean -> {
+            let hash = Hash.new(fn(value) -> 0)
             let map = Map.new(hash)
 
             let mapWithKey = map |> Map.assoc("foo", 1)
@@ -422,8 +422,8 @@ public class StdlibTest extends BaseTest {
           use std/Hash,
           use std/Map,
 
-          main = (): Int -> {
-            let hash = Hash.new((value) -> 0)
+          main = fn(): Int -> {
+            let hash = Hash.new(fn(value) -> 0)
             let map = Map.new(hash)
 
             let map1 = map |> Map.assoc("a", 1)
@@ -446,8 +446,8 @@ public class StdlibTest extends BaseTest {
           use std/Hash,
           use std/Map,
 
-          main = (): Int -> {
-            let hash = Hash.new((value) -> 0)
+          main = fn(): Int -> {
+            let hash = Hash.new(fn(value) -> 0)
             let map = Map.new(hash)
 
             let mapWithKey = Map.assoc(map, "foo", 42)
@@ -469,8 +469,8 @@ public class StdlibTest extends BaseTest {
           use std/Hash,
           use std/Map,
 
-          main = (): Int -> {
-            let hash = Hash.new((value) -> 0)
+          main = fn(): Int -> {
+            let hash = Hash.new(fn(value) -> 0)
             let map = Map.new(hash)
 
             let mapWithKey = Map.assoc(map, "foo", 42)
@@ -496,12 +496,12 @@ public class StdlibTest extends BaseTest {
           use std/Map,
           use std/Option,
 
-          main = (): Int -> {
-            let hash = Hash.new((value) -> 0)
+          main = fn(): Int -> {
+            let hash = Hash.new(fn(value) -> 0)
             let map = Map.new(hash)
 
             let mapWithKey = map |> Map.assoc("counter", 5)
-            let mapWithUpdatedKey = mapWithKey |> Map.update("counter", (value) ->
+            let mapWithUpdatedKey = mapWithKey |> Map.update("counter", fn(value) ->
               if (Option.isSome(value)) {
                 Option.unwrap(value) * 2
               } else {
@@ -529,7 +529,7 @@ public class StdlibTest extends BaseTest {
         Main {
           use std/Option,
 
-          main = (): Int -> {
+          main = fn(): Int -> {
             let opt = Option.some(42)
             Option.unwrap(opt)
           }
@@ -546,7 +546,7 @@ public class StdlibTest extends BaseTest {
         Main {
           use std/Option,
 
-          main = (): Boolean -> {
+          main = fn(): Boolean -> {
             let opt: Option.T[Int] = Option.none()
             !Option.isSome(opt)
           }
@@ -563,7 +563,7 @@ public class StdlibTest extends BaseTest {
         Main {
           use std/Option,
 
-          main = (): Int -> {
+          main = fn(): Int -> {
             let some = Option.some(42)
 
             // Test unwrapOr on Some
@@ -588,16 +588,16 @@ public class StdlibTest extends BaseTest {
         Main {
           use std/Option,
 
-          main = (): Int -> {
+          main = fn(): Int -> {
             let some = Option.some(21)
 
             // Map Some value
-            let mappedSome = Option.map(some, (n) -> n * 2)
+            let mappedSome = Option.map(some, fn(n) -> n * 2)
             let someResult = Option.unwrap(mappedSome)
 
             // Map None value
             let none: Option.T[Int] = Option.None
-            let mappedNone = Option.map(none, (n) -> n * 2)
+            let mappedNone = Option.map(none, fn(n) -> n * 2)
             let isNoneResult = !Option.isSome(mappedNone)
 
             // Return result
@@ -620,16 +620,16 @@ public class StdlibTest extends BaseTest {
         Main {
           use std/Option,
 
-          main = (): Int -> {
+          main = fn(): Int -> {
             // Define isEven function inside main
-            let isEven = (n: Int): Boolean -> {
+            let isEven = fn(n: Int): Boolean -> {
               let half = n / 2
               let doubled = half * 2
               doubled == n
             }
 
             // Define half function inside main
-            let half = (n: Int): Option.T[Int] -> {
+            let half = fn(n: Int): Option.T[Int] -> {
               if (isEven(n)) {
                 Option.some(n / 2)
               } else {
@@ -674,21 +674,21 @@ public class StdlibTest extends BaseTest {
         Main {
           use std/Option,
 
-          main = (): Boolean -> {
+          main = fn(): Boolean -> {
             let opt = Option.some(42)
 
             // Filter that passes
-            let filtered1 = Option.filter(opt, (n) -> n > 40)
+            let filtered1 = Option.filter(opt, fn(n) -> n > 40)
             let result1 = Option.isSome(filtered1)
 
             // Filter that fails
-            let filtered2 = Option.filter(opt, (n) -> n < 40)
+            let filtered2 = Option.filter(opt, fn(n) -> n < 40)
             let isSome2 = Option.isSome(filtered2)
             let result2 = isSome2 == false
 
             // Filter on None
             let none: Option.T[Int] = Option.none()
-            let filtered3 = Option.filter(none, (n) -> true)
+            let filtered3 = Option.filter(none, fn(n) -> true)
             let isSome3 = Option.isSome(filtered3)
             let result3 = isSome3 == false
 
@@ -713,7 +713,7 @@ public class StdlibTest extends BaseTest {
         Main {
           use std/List,
 
-          main = (): Int -> {
+          main = fn(): Int -> {
             let list: List.T[Int] = List.new()
             List.size(list)
           }
@@ -730,7 +730,7 @@ public class StdlibTest extends BaseTest {
         Main {
           use std/List,
 
-          main = (): Int -> {
+          main = fn(): Int -> {
             let list = List.new()
             let list1 = List.conj(list, 10)
             let list2 = List.conj(list1, 20)
@@ -756,14 +756,14 @@ public class StdlibTest extends BaseTest {
         Main {
           use std/List,
 
-          main = (): Int -> {
+          main = fn(): Int -> {
             let list = List.new()
             let list1 = List.conj(list, 1)
             let list2 = List.conj(list1, 2)
             let list3 = List.conj(list2, 3)
 
             // Map elements
-            let mapped = List.map(list3, (n) -> n * 10)
+            let mapped = List.map(list3, fn(n) -> n * 10)
 
             // Get elements and verify
             let first = List.get(mapped, 0)
@@ -785,9 +785,9 @@ public class StdlibTest extends BaseTest {
         Main {
           use std/List,
 
-          main = (): Int -> {
+          main = fn(): Int -> {
             // Define isEven function inside main
-            let isEven = (n: Int): Boolean -> {
+            let isEven = fn(n: Int): Boolean -> {
               let half = n / 2
               let doubled = half * 2
               doubled == n
@@ -828,7 +828,7 @@ public class StdlibTest extends BaseTest {
         Main {
           use std/List,
 
-          main = (): Int -> {
+          main = fn(): Int -> {
             let list = List.new()
             let list1 = List.conj(list, 1)
             let list2 = List.conj(list1, 2)
@@ -837,7 +837,7 @@ public class StdlibTest extends BaseTest {
             let list5 = List.conj(list4, 5)
 
             // Reduce to sum
-            List.reduce(list5, 0, (acc, n) -> acc + n)
+            List.reduce(list5, 0, fn(acc, n) -> acc + n)
           }
         }
         """);
@@ -855,7 +855,7 @@ public class StdlibTest extends BaseTest {
         Main {
           use std/Result,
 
-          main = (): Boolean -> {
+          main = fn(): Boolean -> {
             let result: Result.T[Int, String] = Result.ok(42)
             Result.isOk(result)
           }
@@ -872,7 +872,7 @@ public class StdlibTest extends BaseTest {
         Main {
           use std/Result,
 
-          main = (): Boolean -> {
+          main = fn(): Boolean -> {
             let err: Result.T[Int, String] = Result.err("error")
             !Result.isOk(err)
           }
@@ -889,15 +889,15 @@ public class StdlibTest extends BaseTest {
         Main {
           use std/Result,
 
-          main = (): Int -> {
+          main = fn(): Int -> {
             let ok: Result.T[Int, String] = Result.ok(42)
             let err: Result.T[Int, String] = Result.err("error")
 
             // Test getOrElse on Ok
-            let okValue = Result.getOrElse(ok, () -> 99)
+            let okValue = Result.getOrElse(ok, fn() -> 99)
 
             // Test getOrElse on Err
-            let errValue = Result.getOrElse(err, () -> 99)
+            let errValue = Result.getOrElse(err, fn() -> 99)
 
             // Return both values to verify
             okValue * 1000 + errValue
@@ -915,16 +915,16 @@ public class StdlibTest extends BaseTest {
         Main {
           use std/Result,
 
-          main = (): Int -> {
+          main = fn(): Int -> {
             let ok: Result.T[Int, String] = Result.ok(21)
             let err: Result.T[Int, String] = Result.err("error")
 
             // Map Ok value
-            let mappedOk = Result.map(ok, (n) -> n * 2)
-            let okResult = Result.getOrElse(mappedOk, () -> 0)
+            let mappedOk = Result.map(ok, fn(n) -> n * 2)
+            let okResult = Result.getOrElse(mappedOk, fn() -> 0)
 
             // Map Err value
-            let mappedErr = Result.map(err, (n) -> n * 2)
+            let mappedErr = Result.map(err, fn(n) -> n * 2)
             let errIsErr = !Result.isOk(mappedErr)
 
             // Return result
@@ -948,16 +948,16 @@ public class StdlibTest extends BaseTest {
           use std/Result,
           use std/String,
 
-          main = (): Boolean -> {
+          main = fn(): Boolean -> {
             let ok: Result.T[Int, String] = Result.Ok(42)
             let err: Result.T[Int, String] = Result.Err("error")
 
             // MapErr on Ok value
-            let mappedOkErr = Result.mapErr(ok, (e) -> String.concat(e, "!"))
+            let mappedOkErr = Result.mapErr(ok, fn(e) -> String.concat(e, "!"))
             let okIsOk = Result.isOk(mappedOkErr)
 
             // MapErr on Err value
-            let mappedErrErr = Result.mapErr(err, (e) -> String.concat(e, "!"))
+            let mappedErrErr = Result.mapErr(err, fn(e) -> String.concat(e, "!"))
             let errIsErr = !Result.isOk(mappedErrErr)
 
             okIsOk && errIsErr
@@ -975,16 +975,16 @@ public class StdlibTest extends BaseTest {
         Main {
           use std/Result,
 
-          main = (): Int -> {
+          main = fn(): Int -> {
             // Define isEven function inside main
-            let isEven = (n: Int): Boolean -> {
+            let isEven = fn(n: Int): Boolean -> {
               let half = n / 2
               let doubled = half * 2
               doubled == n
             }
 
             // Define half function inside main
-            let half = (n: Int): Result.T[Int, String] -> {
+            let half = fn(n: Int): Result.T[Int, String] -> {
               if (isEven(n)) {
                 Result.Ok(n / 2)
               } else {
@@ -996,7 +996,7 @@ public class StdlibTest extends BaseTest {
             // Test flatMap with Ok result
             let evenResult: Result.T[Int, String] = Result.Ok(84)
             let halfEven = Result.flatMap(evenResult, half)
-            let evenValue = Result.getOrElse(halfEven, () -> 0)
+            let evenValue = Result.getOrElse(halfEven, fn() -> 0)
 
             // Test flatMap with Err result from function
             let oddResult: Result.T[Int, String] = Result.Ok(43)
@@ -1032,7 +1032,7 @@ public class StdlibTest extends BaseTest {
           use std/Result,
           use std/Option,
 
-          main = (): Boolean -> {
+          main = fn(): Boolean -> {
             let ok: Result.T[Int, String] = Result.Ok(42)
             let err: Result.T[Int, String] = Result.Err("error")
 

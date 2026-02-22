@@ -29,7 +29,7 @@ class SasquachParserTest {
           test0 = (true),
           test1 = (true,),
           test2 = (true, 30 + 5),
-          test = (foo) -> true,
+          test = fn(foo) -> true,
         }
         
         Bar {
@@ -46,29 +46,29 @@ class SasquachParserTest {
           use std/Option,
           use std/Ref,
 
-          typealias T[A] = { next: () -> Option.T[A], .. },
+          typealias T[A] = { next: fn() -> Option.T[A], .. },
 
           // the expr is getting parsed as a block containing a compare instead of a struct init
-          new = [A](next: () -> Option.T[A]): T[A] -> { next = next },
+          new = fn[A](next: fn() -> Option.T[A]): T[A] -> { next = next },
 
-          next = [A](iter: T[A]): Option.T[A] -> iter.next(),
+          next = fn[A](iter: T[A]): Option.T[A] -> iter.next(),
 
-          map = [A, B](iter: T[A], fn: (item: A) -> B): T[B] -> new(() ->
-            iter |> next() |> Option.map(fn)
+          map = fn[A, B](iter: T[A], f: fn(item: A) -> B): T[B] -> new(fn() ->
+            iter |> next() |> Option.map(f)
           ),
 
-          filter = [A](iter: T[A], fn: (item: A) -> Boolean): T[A] ->
-            new(() ->
+          filter = fn[A](iter: T[A], f: fn(item: A) -> Boolean): T[A] ->
+            new(fn() ->
               loop () -> match next(iter) {
-                Option.Some(item) -> if fn(item) Option.Some(item) else recur(),
+                Option.Some(item) -> if f(item) Option.Some(item) else recur(),
                 Option.None -> Option.None,
               }
             ),
 
-          filterMap = [A, B](iter: T[A], fn: (item: A) -> Option.T[B]): T[B] ->
-            new(() ->
+          filterMap = fn[A, B](iter: T[A], f: fn(item: A) -> Option.T[B]): T[B] ->
+            new(fn() ->
               loop () -> match next(iter) {
-                Option.Some(item) -> match fn(item) {
+                Option.Some(item) -> match f(item) {
                   Option.Some(mappedItem) -> Option.Some(mappedItem),
                   Option.None -> recur(),
                 },
@@ -76,32 +76,32 @@ class SasquachParserTest {
               }
             ),
 
-          flatMap = [A, B](iter: T[A], fn: (item: A) -> T[B]): T[B] -> {
+          flatMap = fn[A, B](iter: T[A], f: fn(item: A) -> T[B]): T[B] -> {
             let nestedIterRef = Ref.new(Option.None)
-            new(() -> {
+            new(fn() -> {
               // Option.T[T[B]]
               Ref.get(nestedIterRef)
-                |> Option.orElse(() ->
-                  next(iter) |> Option.map((item) -> {
-                    let newNestedIter = fn(item)
+                |> Option.orElse(fn() ->
+                  next(iter) |> Option.map(fn(item) -> {
+                    let newNestedIter = f(item)
                     Ref.set(nestedIterRef, Option.Some(newNestedIter))
                     newNestedIter
                   })
                 )
-                |> Option.flatMap((nestedIter) -> next(nestedIter))
+                |> Option.flatMap(fn(nestedIter) -> next(nestedIter))
             })
           },
 
-          reduce = [A, B](iter: T[A], init: B, accumulator: (accum: B, value: A) -> B): B ->
+          reduce = fn[A, B](iter: T[A], init: B, accumulator: fn(accum: B, value: A) -> B): B ->
             loop (let accum = init) -> match next(iter) {
               Option.Some(item) -> recur(accumulator(accum, item)),
               Option.None -> accum,
             },
 
-          forEach = [A](iter: T[A], fn: (item: A) -> Void): Void -> {
+          forEach = fn[A](iter: T[A], f: fn(item: A) -> Void): Void -> {
             loop () -> match next(iter) {
               Option.Some(item) -> {
-                fn(item)
+                f(item)
                 recur()
               },
               Option.None -> {},
@@ -121,7 +121,7 @@ class SasquachParserTest {
           test2 = {
             (true, 30)
           },
-          test = (foo) -> true,
+          test = fn(foo) -> true,
         }
         
         Bar {
@@ -195,7 +195,7 @@ class SasquachParserTest {
         Test {
           typealias Foo = { bar: Int, baz: String },
         
-          test = [A](str: String): Foo[A] -> { bar = 1, baz = str },
+          test = fn[A](str: String): Foo[A] -> { bar = 1, baz = str },
         }
         """);
     printAndAssertNoErrors(tree);
@@ -251,7 +251,7 @@ class SasquachParserTest {
 
     @Test
     void function() {
-      var tree = parse(SasquachParser::typeExpr, "(i: Int, s: String) -> Void");
+      var tree = parse(SasquachParser::typeExpr, "fn(i: Int, s: String) -> Void");
       System.out.println(tree.treeString());
     }
   }

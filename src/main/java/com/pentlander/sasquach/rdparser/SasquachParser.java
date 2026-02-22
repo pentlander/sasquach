@@ -187,9 +187,10 @@ public class SasquachParser {
         () -> commaSeparated(R_PAREN, () -> p.at(VALUE_NAME), this::functionParam));
   }
 
-  // FunctionType = FunctionParamList '->' TypeExpr
+  // FunctionType = 'fn' FunctionParamList '->' TypeExpr
   private void functionType() {
     var mark = p.open();
+    p.expect(FN);
     functionParamList();
     p.expect(ARROW);
     typeExpr();
@@ -205,7 +206,7 @@ public class SasquachParser {
 
   private boolean isTypeExprStart() {
     return switch (p.peek()) {
-      case L_CURLY, TYPE_NAME, L_PAREN -> true;
+      case L_CURLY, TYPE_NAME, L_PAREN, FN -> true;
       default -> false;
     };
   }
@@ -221,24 +222,10 @@ public class SasquachParser {
       case L_CURLY -> structType();
       // NamedType
       case TYPE_NAME -> namedType();
-      // FunctionType | TupleType
-      case L_PAREN -> {
-        switch (p.nth(1)) {
-          case EOF -> {}
-          // Must be a function type: () ->
-          case R_PAREN -> functionType();
-          // Could still be either a function type or a tuple type
-          case TYPE_NAME, VALUE_NAME -> {
-            switch (p.nth(2)) {
-              //  foo followed by '[A]' | ',' means it must be a tuple type.
-              case L_BRACK, COMMA, R_PAREN -> tupleType();
-              default -> functionType();
-            }
-          }
-          // '(' must be followed by a label or param name in a function type, so it must be a tuple
-          default -> tupleType();
-        }
-      }
+      // FunctionType
+      case FN -> functionType();
+      // TupleType
+      case L_PAREN -> tupleType();
       default -> isError = true;
     }
     p.close(mark, !isError ? TreeKind.TYPE_EXPR : TreeKind.ERROR_TREE);
@@ -314,6 +301,7 @@ public class SasquachParser {
   }
 
   private void funcExpr() {
+    p.expect(FN);
     if (p.at(L_BRACK)) {
       typeParamList();
     }
@@ -644,7 +632,7 @@ public class SasquachParser {
 
   private boolean atExprDelimitedStart() {
     return switch (p.peek()) {
-      case TRUE, FALSE, INT_LIKE, DOUBLE_LIKE, CHAR, STRING, LOOP, RECUR, MATCH, L_PAREN, L_CURLY, L_BRACK,
+      case TRUE, FALSE, INT_LIKE, DOUBLE_LIKE, CHAR, STRING, FN, LOOP, RECUR, MATCH, L_PAREN, L_CURLY,
            MINUS, BANG, IF -> true;
       default -> false;
     };
@@ -691,25 +679,21 @@ public class SasquachParser {
         commaSeparated(R_CURLY, this::isPatternStart, this::branch);
         yield p.close(mark, TreeKind.EXPR_MATCH);
       }
-      case L_BRACK -> {
+      case FN -> {
         funcExpr();
         yield p.close(mark, TreeKind.EXPR_FUNC);
       }
-      // ParenExpr | TupleExpr | FuncExpr
+      // ParenExpr | TupleExpr
       case L_PAREN -> {
-        if (tryParse(this::funcExpr)) {
-          yield p.close(mark, TreeKind.EXPR_FUNC);
+        p.advance();
+        expr();
+        if (p.eat(COMMA)) {
+          commaSeparated(R_PAREN, this::atExprStart, this::expr);
+          yield p.close(mark, TreeKind.EXPR_TUPLE);
+        } else if (p.eat(R_PAREN)) {
+          yield p.close(mark, TreeKind.EXPR_PAREN);
         } else {
-          p.advance();
-          expr();
-          if (p.eat(COMMA)) {
-            commaSeparated(R_PAREN, this::atExprStart, this::expr);
-            yield p.close(mark, TreeKind.EXPR_TUPLE);
-          } else if (p.eat(R_PAREN)) {
-            yield p.close(mark, TreeKind.EXPR_PAREN);
-          } else {
-            yield p.close(mark, TreeKind.ERROR_TREE);
-          }
+          yield p.close(mark, TreeKind.ERROR_TREE);
         }
       }
       // Would need to alter this to check for an assignment without a let or print to fix anon

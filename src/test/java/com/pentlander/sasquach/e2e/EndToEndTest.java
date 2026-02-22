@@ -17,9 +17,9 @@ public class EndToEndTest extends BaseTest {
     var ex = assertThrows(CompilationException.class, () ->
         compile("""
             Main {
-              missingTypes = (str): String -> "foo",
+              missingTypes = fn(str): String -> "foo",
               
-              main = (): String -> missingTypes("something"),
+              main = fn(): String -> missingTypes("something"),
             }
             """));
     assertThat(ex).hasMessageContaining("Type annotation required for function parameter");
@@ -31,9 +31,9 @@ public class EndToEndTest extends BaseTest {
     var ex = assertThrows(CompilationException.class, () ->
         compile("""
             Main {
-              missingTypes = (str: String) -> "foo",
+              missingTypes = fn(str: String) -> "foo",
             
-              main = (): String -> missingTypes("something"),
+              main = fn(): String -> missingTypes("something"),
             }
             """));
     assertThat(ex).hasMessageContaining("Type annotation required for function return");
@@ -43,7 +43,7 @@ public class EndToEndTest extends BaseTest {
   void tuple() throws Exception {
     var clazz = compile( """
         Main {
-          main = (): Int -> {
+          main = fn(): Int -> {
             let tuple = ("string", 5)
             tuple._1
           },
@@ -59,8 +59,8 @@ public class EndToEndTest extends BaseTest {
   void tuple_generic() throws Exception {
     var clazz = compile( """
         Main {
-          tuplify = [A, B](a: A, b: B): (A, B) -> (a, b),
-          main = (): Int -> {
+          tuplify = fn[A, B](a: A, b: B): (A, B) -> (a, b),
+          main = fn(): Int -> {
             let tuple = tuplify(5, "something")
             tuple._0
           },
@@ -76,7 +76,7 @@ public class EndToEndTest extends BaseTest {
   void loopRecur() throws Exception {
     var clazz = compile("""
         Main {
-          plus = (): Int -> {
+          plus = fn(): Int -> {
             loop (let a = 0) -> if (a > 4) {
               a
             } else {
@@ -94,8 +94,8 @@ public class EndToEndTest extends BaseTest {
   void higherOrderFunc() throws Exception {
     var clazz = compile( """
         Main {
-          plus = (): Int -> {
-            let add = (a: Int, b: Int): Int -> a + b
+          plus = fn(): Int -> {
+            let add = fn(a: Int, b: Int): Int -> a + b
             add(1, 4)
           }
         }
@@ -109,8 +109,8 @@ public class EndToEndTest extends BaseTest {
   void higherOrderFunc_noTypeSig() throws Exception {
     var clazz = compile( """
         Main {
-          plus = (): Int -> {
-            let add = (a, b) -> a + b
+          plus = fn(): Int -> {
+            let add = fn(a, b) -> a + b
             add(1, 4)
           }
         }
@@ -124,9 +124,9 @@ public class EndToEndTest extends BaseTest {
   void higherOrderFunc_withCapture() throws Exception {
     var clazz = compile( """
         Main {
-          plus = (): Int -> {
+          plus = fn(): Int -> {
             let capture = 5
-            let addFive = (a: Int): Int -> a + capture
+            let addFive = fn(a: Int): Int -> a + capture
             addFive(1)
           }
         }
@@ -140,11 +140,11 @@ public class EndToEndTest extends BaseTest {
   void higherOrderFunc_withNestedCapture() throws Exception {
     var clazz = compile( """
         Main {
-          plus = (): Int -> {
+          plus = fn(): Int -> {
             let innerCapture = 5
             let outerCapture = 7
-            let addVars = (a: Int, b: Int): Int -> {
-              let addCapture = (c: Int): Int -> c + innerCapture
+            let addVars = fn(a: Int, b: Int): Int -> {
+              let addCapture = fn(c: Int): Int -> c + innerCapture
               a + outerCapture + addCapture(b)
             }
             addVars(1, 2)
@@ -160,10 +160,10 @@ public class EndToEndTest extends BaseTest {
   void higherOrderFunc_callLocalFunc() throws Exception {
     var clazz = compile( """
         Main {
-          addOne = (n: Int): Int -> n + 1,
+          addOne = fn(n: Int): Int -> n + 1,
         
-          main = (): Int -> {
-            let addVars = (a: Int, b: Int): Int -> addOne(a + b)
+          main = fn(): Int -> {
+            let addVars = fn(a: Int, b: Int): Int -> addOne(a + b)
             addVars(1, 2)
           }
         }
@@ -192,9 +192,9 @@ public class EndToEndTest extends BaseTest {
      */
     var clazz = compile( """
         Main {
-          main = (): Int -> {
+          main = fn(): Int -> {
             let capture = 5
-            let adder = { addFive = (a: Int): Int -> a + capture, }
+            let adder = { addFive = fn(a: Int): Int -> a + capture, }
             adder.addFive(1)
           }
         }
@@ -208,13 +208,13 @@ public class EndToEndTest extends BaseTest {
   void higherOrderFunc_inStruct() throws Exception {
     var clazz = compile("""
         Main {
-          wrapFn = (fn: (s: String) -> String): { fn: (s: String) -> String } -> {
-            fn = fn,
+          wrapFn = fn(f: fn(s: String) -> String): { f: fn(s: String) -> String } -> {
+            f = f,
           },
           
-          main = (): String -> {
-            let wrappedFn = wrapFn((s: String): String -> "hello")
-            wrappedFn.fn("foo")
+          main = fn(): String -> {
+            let wrappedFn = wrapFn(fn(s: String): String -> "hello")
+            wrappedFn.f("foo")
           }
         }
         """);
@@ -227,11 +227,11 @@ public class EndToEndTest extends BaseTest {
   void applyOperator() throws Exception {
     var clazz = compile( """
         Main {
-          inc = (i: Int): Int -> i + 1,
-          timesTwo = (i: Int): Int -> i * 2,
+          inc = fn(i: Int): Int -> i + 1,
+          timesTwo = fn(i: Int): Int -> i * 2,
         
-          foo = (): Int -> {
-            let add = (a: Int, b: Int): Int -> a + b
+          foo = fn(): Int -> {
+            let add = fn(a: Int, b: Int): Int -> a + b
             10 |> inc() |> timesTwo() |> add(5)
           }
         }
@@ -247,7 +247,7 @@ public class EndToEndTest extends BaseTest {
         Main {
           type Option[T] = | Some(T) | None,
         
-          foo = (): String -> {
+          foo = fn(): String -> {
             let option = if (true) Some("foo") else None
             match option {
               Some(str) -> str,
@@ -271,7 +271,7 @@ public class EndToEndTest extends BaseTest {
         Main {
           use main/Option,
         
-          foo = (): String -> {
+          foo = fn(): String -> {
             let option = if (true) Option.Some("foo") else Option.None
             match option {
               Option.Some(str) -> str,
@@ -292,12 +292,12 @@ public class EndToEndTest extends BaseTest {
         Main {
           type Option[A] = | Some(A) | None,
           
-          isSome = [A](option: Option[A]): Boolean -> match option {
+          isSome = fn[A](option: Option[A]): Boolean -> match option {
             Some(_) -> true,
             None -> false,
           },
           
-          foo = (): Boolean -> {
+          foo = fn(): Boolean -> {
             let option = if (true) Some("foo") else None
             isSome(option)
           },
@@ -314,7 +314,7 @@ public class EndToEndTest extends BaseTest {
         Main {
           type Option[T] = | Some { inner: T } | None,
           
-          foo = (): String -> {
+          foo = fn(): String -> {
             let option = if (true) Some { inner = "foo" } else None
             match option {
               Some { inner } -> inner,
@@ -338,7 +338,7 @@ public class EndToEndTest extends BaseTest {
         Main {
           use main/Option,
           
-          foo = (): String -> {
+          foo = fn(): String -> {
             let option = if (true) Option.Some { inner = "foo" } else Option.None
             match option {
               Option.Some { inner } -> inner,
@@ -359,7 +359,7 @@ public class EndToEndTest extends BaseTest {
         Main {
           type Same[T] = | A(T) | B(T),
           
-          foo = (): String -> {
+          foo = fn(): String -> {
             let option = if (true) A("foo") else B(10)
             match option {
               A(str) -> str,
@@ -379,9 +379,9 @@ public class EndToEndTest extends BaseTest {
         Main {
           type Option[T] = | Some(T) | None,
         
-          identity = [T](option: Option[T]): Option[T] -> option,
+          identity = fn[T](option: Option[T]): Option[T] -> option,
         
-          foo = (): Option[String] -> {
+          foo = fn(): Option[String] -> {
             let opt: Option[Int] = None
             let ident = identity(None)
             ident
@@ -397,10 +397,10 @@ public class EndToEndTest extends BaseTest {
   void sumType_withFunc() throws Exception {
     var clazz = compile( """
         Main {
-          type Option = | Test { foo: (bar: Int) -> String },
+          type Option = | Test { foo: fn(bar: Int) -> String },
         
-          main = (): String -> {
-            let some = Test { foo = (bar: Int): String -> "fox" }
+          main = fn(): String -> {
+            let some = Test { foo = fn(bar: Int): String -> "fox" }
             match some {
               Test { foo } -> foo(10),
             }
@@ -416,12 +416,12 @@ public class EndToEndTest extends BaseTest {
   void sumType_withFuncCapture() throws Exception {
     var clazz = compile( """
         Main {
-          type Test = | Foo { foo: (bar: Int) -> String },
+          type Test = | Foo { foo: fn(bar: Int) -> String },
         
         
-          main = (): String -> {
+          main = fn(): String -> {
             let capture = "fox"
-            let some = Foo { foo = (bar: Int): String -> capture }
+            let some = Foo { foo = fn(bar: Int): String -> capture }
             match some {
               Foo { foo } -> foo(10),
             }
@@ -437,11 +437,11 @@ public class EndToEndTest extends BaseTest {
   void sumType_withFunc_referToField() throws Exception {
     var clazz = compile( """
         Main {
-          type Test = | Foo { foo: (bar: Int) -> String, bar: String },
+          type Test = | Foo { foo: fn(bar: Int) -> String, bar: String },
           
           
-          main = (): String -> {
-            let some = Foo { foo = (): String -> bar, bar = "fox" }
+          main = fn(): String -> {
+            let some = Foo { foo = fn(): String -> bar, bar = "fox" }
             match some {
               Foo { foo } -> foo(),
             }
@@ -459,7 +459,7 @@ public class EndToEndTest extends BaseTest {
         Main {
           type IntBox = { i: Int },
         
-          main = (): IntBox -> IntBox { i = 5 }
+          main = fn(): IntBox -> IntBox { i = 5 }
         }
         """);
     Object baz = invokeMain(clazz);
@@ -471,7 +471,7 @@ public class EndToEndTest extends BaseTest {
   void spread() throws Exception {
     var clazz = compile("""
         Main {
-          main = (): { other: String, bar: String, baz: String } -> {
+          main = fn(): { other: String, bar: String, baz: String } -> {
             let foo = { bar = "bar", baz = "baz" }
             { other = "hello", bar = "override", ..foo }
           }
@@ -490,11 +490,11 @@ public class EndToEndTest extends BaseTest {
         Main {
           type Foo[A] = { foo: A, .. },
           
-          newFoo = [A](foo: A): Foo[A] -> {
+          newFoo = fn[A](foo: A): Foo[A] -> {
             foo = foo
           },
           
-          main = (): Foo[String] -> {
+          main = fn(): Foo[String] -> {
             newFoo("hello")
           }
         }
@@ -509,11 +509,11 @@ public class EndToEndTest extends BaseTest {
   void genericRow() throws Exception {
     var clazz = compile("""
         Main {
-          addOther = [R](barRow: { bar: String, ..R }): { bar: String, other: String, ..R } -> {
+          addOther = fn[R](barRow: { bar: String, ..R }): { bar: String, other: String, ..R } -> {
             { other = "hello", ..barRow }
           },
           
-          main = (): { bar: String, baz: String, other: String } -> {
+          main = fn(): { bar: String, baz: String, other: String } -> {
             let foo = { bar = "bar", baz = "baz" }
             addOther(foo)
           }
@@ -532,11 +532,11 @@ public class EndToEndTest extends BaseTest {
     // Not sure how this ever worked since a StructType can only have 1 row var right now
     var clazz = compile("""
         Main {
-          combine = [R1, R2](struct1: { ..R1 }, struct2: { ..R2 }): { ..R1, ..R2 } -> {
+          combine = fn[R1, R2](struct1: { ..R1 }, struct2: { ..R2 }): { ..R1, ..R2 } -> {
             { ..struct1, ..struct2 }
           },
           
-          main = (): { foo: String, bar: String } -> {
+          main = fn(): { foo: String, bar: String } -> {
             let foo = { foo = "foo" }
             let bar = { bar = "bar", gg = "gg" }
             let baz = { baz = "baz" }
@@ -559,7 +559,7 @@ public class EndToEndTest extends BaseTest {
           use foreign java/io/PrintStream,
           use foreign java/lang/System,
         
-          foo = (): Void -> {
+          foo = fn(): Void -> {
             PrintStream#println(System#out, "test")
           }
         }
@@ -573,7 +573,7 @@ public class EndToEndTest extends BaseTest {
         Main {
           use foreign java/util/HashMap,
         
-          main = (): String -> {
+          main = fn(): String -> {
             let map = HashMap#new()
             HashMap#put(map, "foo", "bar")
             HashMap#get(map, "foo")
@@ -592,9 +592,9 @@ public class EndToEndTest extends BaseTest {
           use foreign java/nio/file/Files,
           use foreign java/nio/file/Path,
 
-          readString = (path: String): Boolean -> Path#of(path) |> Files#exists(),
+          readString = fn(path: String): Boolean -> Path#of(path) |> Files#exists(),
         
-          main = (): Boolean -> readString("test.txt")
+          main = fn(): Boolean -> readString("test.txt")
         }
         """);
     boolean value = invokeMain(clazz);
@@ -607,9 +607,9 @@ public class EndToEndTest extends BaseTest {
     var clazz = compile( """
         Main {
           type Point = { x: Int, y: Int },
-          newPoint = (x: Int): Point -> Point { x = x, y = 4 },
-          getX = (point: Point): Int -> point.x,
-          main = (): Int -> getX(newPoint(5))
+          newPoint = fn(x: Int): Point -> Point { x = x, y = 4 },
+          getX = fn(point: Point): Int -> point.x,
+          main = fn(): Int -> getX(newPoint(5))
         }
         """);
     int sum = invokeName(clazz, "main");
@@ -622,9 +622,9 @@ public class EndToEndTest extends BaseTest {
     var clazz = compile("""
         Main {
           type Point = { x: Int, y: Int },
-          newPoint = (x: Int): Point -> Point { x = x, y = 2 },
-          getX = (point: Point): Int -> point.x,
-          main = (): Int -> getX(newPoint(5))
+          newPoint = fn(x: Int): Point -> Point { x = x, y = 2 },
+          getX = fn(point: Point): Int -> point.x,
+          main = fn(): Int -> getX(newPoint(5))
         }
         """);
     int sum = invokeName(clazz, "main");
@@ -636,9 +636,9 @@ public class EndToEndTest extends BaseTest {
   void typeAliasFunction() throws Exception {
     var clazz = compile( """
         Main {
-          typealias MathFunc = (x: Int, y: Int) -> Int,
-          getX = (x: Int, func: MathFunc): Int -> func(x, 6),
-          main = (): Int -> getX(3, (x: Int, y: Int): Int -> x + y)
+          typealias MathFunc = fn(x: Int, y: Int) -> Int,
+          getX = fn(x: Int, func: MathFunc): Int -> func(x, 6),
+          main = fn(): Int -> getX(3, fn(x: Int, y: Int): Int -> x + y)
         }
         """);
     int sum = invokeName(clazz, "main");
@@ -654,14 +654,14 @@ public class EndToEndTest extends BaseTest {
         Point {
           type T = { x: Int, y: Int },
           
-          new = (x: Int): T -> T { x = x, y = 4 }
+          new = fn(x: Int): T -> T { x = x, y = 4 }
         }
                 
         Main {
           use main/Point,
           
-          getX = (point: Point.T): Int -> point.x,
-          main = (): Int -> {
+          getX = fn(point: Point.T): Int -> point.x,
+          main = fn(): Int -> {
             getX(Point.new(5))
           }
         }
@@ -678,8 +678,8 @@ public class EndToEndTest extends BaseTest {
           use foreign java/util/ArrayList,
           use foreign java/util/Iterator,
           
-          stringFn = (str: String): Int -> 5,
-          main = (): { value: Int } -> {
+          stringFn = fn(str: String): Int -> 5,
+          main = fn(): { value: Int } -> {
             let list = ArrayList#new()
             ArrayList#add(list, "foo")
             let iter = ArrayList#iterator(list)
@@ -698,9 +698,9 @@ public class EndToEndTest extends BaseTest {
   void complexParameterizedExpression() throws Exception {
     var clazz = compile( """
         Main {
-          map = [T, U](value: T, mapper: { map: (inp: T) -> U }): { value: U } ->
+          map = fn[T, U](value: T, mapper: { map: fn(inp: T) -> U }): { value: U } ->
               { value = mapper.map(value) },
-          main = (): { value: Int } -> map("foobar", { map = (inp: String): Int -> 10 })
+          main = fn(): { value: Int } -> map("foobar", { map = fn(inp: String): Int -> 10 })
         }
         """);
     Object boxedInt = invokeName(clazz, "main");
@@ -714,14 +714,14 @@ public class EndToEndTest extends BaseTest {
         Box {
           type T[A] = { value: A },
         
-          new = [A](value: A): T[A] -> T { value = value },
-          unbox = [A](box: T[A]): A -> box.value,
+          new = fn[A](value: A): T[A] -> T { value = value },
+          unbox = fn[A](box: T[A]): A -> box.value,
         }
         
         Main {
           use main/Box,
         
-          main = (): Int -> {
+          main = fn(): Int -> {
             let box = Box.new(10)
             Box.unbox(box)
           }
@@ -738,8 +738,8 @@ public class EndToEndTest extends BaseTest {
         Main {
           type Box[A] = { value: A },
         
-          new = [B](value: B): Box[B] -> Box { value = value },
-          main = (): (Box[Int], Box[String]) -> {
+          new = fn[B](value: B): Box[B] -> Box { value = value },
+          main = fn(): (Box[Int], Box[String]) -> {
             let boxInt = new(10)
             let boxStr = new("hello")
             (boxInt, boxStr)
@@ -758,10 +758,10 @@ public class EndToEndTest extends BaseTest {
         Main {
           type Box[A] = { value: A },
         
-          new = [B](value: B): Box[B] -> Box { value = value },
-          map = [A, B](box: Box[A], mapper: (value: A) -> B): Box[B] -> Box { value = mapper(box.value) },
-          main = (): String -> {
-            let box = new(10) |> map((n: Int): String -> "hi")
+          new = fn[B](value: B): Box[B] -> Box { value = value },
+          map = fn[A, B](box: Box[A], mapper: fn(value: A) -> B): Box[B] -> Box { value = mapper(box.value) },
+          main = fn(): String -> {
+            let box = new(10) |> map(fn(n: Int): String -> "hi")
             box.value
           }
         }
@@ -782,11 +782,11 @@ public class EndToEndTest extends BaseTest {
           type Box[A] = { value: A },
           type BoxTwo[A, B] = { one: A, two: Box[B] },
                 
-          new = [A, B](one: A, two: B): BoxTwo[A, B] -> BoxTwo {
+          new = fn[A, B](one: A, two: B): BoxTwo[A, B] -> BoxTwo {
             one = one,
             two = Box { value = two },
           },
-          main = (): Box[String] -> {
+          main = fn(): Box[String] -> {
             let box = new(10, "hello")
             box.two
           }
@@ -802,11 +802,11 @@ public class EndToEndTest extends BaseTest {
     var clazz = compile( """
         Main {
           type T[A] = { value: A },
-          type Mapper[A, B] = { map: (inp: A) -> B },
+          type Mapper[A, B] = { map: fn(inp: A) -> B },
                 
-          map = [A, B](value: A, mapper: Mapper[A, B]): T[B] ->
+          map = fn[A, B](value: A, mapper: Mapper[A, B]): T[B] ->
               T { value = mapper.map(value) },
-          main = (): T[Int] -> map("foo", Mapper { map = (inp: String): Int -> 10 })
+          main = fn(): T[Int] -> map("foo", Mapper { map = fn(inp: String): Int -> 10 })
         }
         """);
     Object boxedInt = invokeName(clazz, "main");

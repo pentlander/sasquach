@@ -15,9 +15,9 @@ public class FunctionCallE2ETest extends BaseTest {
   void labeledArgs() throws Exception {
     var clazz = compile( """
         Main {
-          sub = (num a: Int, by b: Int): Int -> a - b,
+          sub = fn(num a: Int, by b: Int): Int -> a - b,
         
-          main = (): Int -> sub(num=7, by=3)
+          main = fn(): Int -> sub(num=7, by=3)
         }
         """);
     int result = invokeMain(clazz);
@@ -29,9 +29,9 @@ public class FunctionCallE2ETest extends BaseTest {
   void labeledArgs_reverseOrder() throws Exception {
     var clazz = compile( """
         Main {
-          sub = (num a: Int, by b: Int): Int -> a - b,
+          sub = fn(num a: Int, by b: Int): Int -> a - b,
         
-          main = (): Int -> sub(by=3, num=7)
+          main = fn(): Int -> sub(by=3, num=7)
         }
         """);
     int result = invokeMain(clazz);
@@ -43,9 +43,9 @@ public class FunctionCallE2ETest extends BaseTest {
   void labeledArgs_labelMissing() throws Exception {
     var ex = assertThrows(CompilationException.class, () -> compile("""
         Main {
-          sub = (num a: Int, by b: Int): Int -> a - b,
+          sub = fn(num a: Int, by b: Int): Int -> a - b,
         
-          main = (): Int -> sub(num=3)
+          main = fn(): Int -> sub(num=3)
         }
         """));
 
@@ -56,9 +56,9 @@ public class FunctionCallE2ETest extends BaseTest {
   void labeledArgs_labelDoesNotExist() throws Exception {
     var ex = assertThrows(CompilationException.class, () -> compile("""
         Main {
-          sub = (num a: Int, by b: Int): Int -> a - b,
+          sub = fn(num a: Int, by b: Int): Int -> a - b,
                 
-          main = (): Int -> sub(num=3, by=4, nope=7)
+          main = fn(): Int -> sub(num=3, by=4, nope=7)
         }
         """));
 
@@ -69,9 +69,9 @@ public class FunctionCallE2ETest extends BaseTest {
   void labeledArgsWithDefault() throws Exception {
     var clazz = compile( """
         Main {
-          add = (a: Int, to b: Int, also c: Int = 10): Int -> a + b,
+          add = fn(a: Int, to b: Int, also c: Int = 10): Int -> a + b,
         
-          main = (): Int -> add(1, to=3)
+          main = fn(): Int -> add(1, to=3)
         }
         """);
     int result = invokeMain(clazz);

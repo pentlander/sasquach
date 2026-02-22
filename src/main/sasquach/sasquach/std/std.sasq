@@ -2,21 +2,21 @@ Int {
   use foreign java/lang/Integer,
   use foreign java/lang/Math,
 
-  equals = (a: Int, b: Int): Boolean -> a == b,
+  equals = fn(a: Int, b: Int): Boolean -> a == b,
 
-  parse = (str: String): Int -> Integer#parseInt(str),
+  parse = fn(str: String): Int -> Integer#parseInt(str),
 
-  toString = (int: Int): String -> Integer#toString(int),
+  toString = fn(int: Int): String -> Integer#toString(int),
 
-  abs = (int: Int): Int -> Math#abs(int),
+  abs = fn(int: Int): Int -> Math#abs(int),
 }
 
 Char {
   use foreign java/lang/Character,
 
-  equals = (a: Char, b: Char): Boolean -> a == b,
+  equals = fn(a: Char, b: Char): Boolean -> a == b,
 
-  toString = (ch: Char): String -> Character#toString(ch),
+  toString = fn(ch: Char): String -> Character#toString(ch),
 }
 
 String {
@@ -28,37 +28,37 @@ String {
   use foreign java/lang/CharSequence,
   use foreign java/lang/String,
 
-  equals = (a: String, b: String): Boolean -> String#equals(a, b),
+  equals = fn(a: String, b: String): Boolean -> String#equals(a, b),
 
-  hashCode = (str: String): Int -> String#hashCode(str),
+  hashCode = fn(str: String): Int -> String#hashCode(str),
 
-  toString = (val: String): String -> val,
+  toString = fn(val: String): String -> val,
 
-  concat = (str: String, otherStr: String): String -> String#concat(str, otherStr),
+  concat = fn(str: String, otherStr: String): String -> String#concat(str, otherStr),
 
-  contains = (str: String, subStr: String): Boolean -> String#contains(str, subStr),
+  contains = fn(str: String, subStr: String): Boolean -> String#contains(str, subStr),
 
-  length = (str: String): Int -> String#length(str),
+  length = fn(str: String): Int -> String#length(str),
 
-  charAt = (str: String, index: Int): Option.T[Char] ->
+  charAt = fn(str: String, index: Int): Option.T[Char] ->
     if (index < length(str)) Option.Some(String#charAt(str, index)) else Option.None,
 
-  iter = (str: String): Iterator.T[Char] -> {
+  iter = fn(str: String): Iterator.T[Char] -> {
     let idx = Ref.new(0)
-    Iterator.new(() -> {
+    Iterator.new(fn() -> {
       let ch = charAt(str, Ref.get(idx))
       if Option.isSome(ch) {
-        idx |> Ref.map((i) -> i + 1)
+        idx |> Ref.map(fn(i) -> i + 1)
       }
       ch
     })
   },
 
-  split = (str: String, regex: String): List.T[String] -> {
+  split = fn(str: String, regex: String): List.T[String] -> {
     str |> String#split(regex) |> List.fromArray()
   },
 
-//  splitOnce = (str: String, regex: String): (String, String) -> {
+//  splitOnce = fn(str: String, regex: String): (String, String) -> {
 //    let parts = split(str, regex)
 //    if
 //  },
@@ -69,13 +69,13 @@ Ref {
 
   type T[A] = (Ref[A]),
 
-  new = [A](value: A): T[A] -> T(Ref#new(value)),
+  new = fn[A](value: A): T[A] -> T(Ref#new(value)),
 
-  get = [A](ref: T[A]): A -> Ref#get(ref._0),
+  get = fn[A](ref: T[A]): A -> Ref#get(ref._0),
 
-  set = [A](ref: T[A], value: A): Void -> Ref#set(ref._0, value),
+  set = fn[A](ref: T[A], value: A): Void -> Ref#set(ref._0, value),
 
-  map = [A](ref: T[A], mapper: (prev: A) -> A): Void -> {
+  map = fn[A](ref: T[A], mapper: fn(prev: A) -> A): Void -> {
     let next = ref |> get() |> mapper()
     set(ref, next)
   }
@@ -85,30 +85,30 @@ Iterator {
   use std/Option,
   use std/Ref,
 
-  typealias T[A] = { next: () -> Option.T[A], .. },
+  typealias T[A] = { next: fn() -> Option.T[A], .. },
 
-  new = [A](next: () -> Option.T[A]): T[A] -> { next = next },
+  new = fn[A](next: fn() -> Option.T[A]): T[A] -> { next = next },
 
-  empty = [A](): T[A] -> new(() -> Option.None),
+  empty = fn[A](): T[A] -> new(fn() -> Option.None),
 
-  next = [A](iter: T[A]): Option.T[A] -> iter.next(),
+  next = fn[A](iter: T[A]): Option.T[A] -> iter.next(),
 
-  map = [A, B](iter: T[A], fn: (item: A) -> B): T[B] -> new(() ->
-    iter |> next() |> Option.map(fn)
+  map = fn[A, B](iter: T[A], f: fn(item: A) -> B): T[B] -> new(fn() ->
+    iter |> next() |> Option.map(f)
   ),
 
-  filter = [A](iter: T[A], fn: (item: A) -> Boolean): T[A] ->
-    new(() ->
+  filter = fn[A](iter: T[A], f: fn(item: A) -> Boolean): T[A] ->
+    new(fn() ->
       loop () -> match next(iter) {
-        Option.Some(item) -> if fn(item) Option.Some(item) else recur(),
+        Option.Some(item) -> if f(item) Option.Some(item) else recur(),
         Option.None -> Option.None,
       }
     ),
 
-  filterMap = [A, B](iter: T[A], fn: (item: A) -> Option.T[B]): T[B] ->
-    new(() ->
+  filterMap = fn[A, B](iter: T[A], f: fn(item: A) -> Option.T[B]): T[B] ->
+    new(fn() ->
       loop () -> match next(iter) {
-        Option.Some(item) -> match fn(item) {
+        Option.Some(item) -> match f(item) {
           Option.Some(mappedItem) -> Option.Some(mappedItem),
           Option.None -> recur(),
         },
@@ -116,15 +116,15 @@ Iterator {
       }
     ),
 
-  flatMap = [A, B](iter: T[A], fn: (item: A) -> T[B]): T[B] -> {
+  flatMap = fn[A, B](iter: T[A], f: fn(item: A) -> T[B]): T[B] -> {
     let nestedIterRef = Ref.new(Option.None)
-    new(() ->
+    new(fn() ->
       loop () -> {
         // Try to get/create a nested iterator
         let maybeNested = Ref.get(nestedIterRef)
-          |> Option.orElse(() ->
-            next(iter) |> Option.map((item) -> {
-              let newNestedIter = fn(item)
+          |> Option.orElse(fn() ->
+            next(iter) |> Option.map(fn(item) -> {
+              let newNestedIter = f(item)
               Ref.set(nestedIterRef, Option.Some(newNestedIter))
               newNestedIter
             })
@@ -148,9 +148,9 @@ Iterator {
   },
 
 // I think when looking up name defs the tuple is not getting recursed into
-  zip = [A, B](iter: T[A], otherIter: T[B]): T[(A, B)] -> {
+  zip = fn[A, B](iter: T[A], otherIter: T[B]): T[(A, B)] -> {
     let isDoneRef = Ref.new(false)
-    new(() -> {
+    new(fn() -> {
       if Ref.get(isDoneRef) {
         Option.None
       } else {
@@ -169,13 +169,13 @@ Iterator {
     })
   },
 
-  pairwise = [A](iter: T[A]): T[(A, A)] -> match next(iter) {
+  pairwise = fn[A](iter: T[A]): T[(A, A)] -> match next(iter) {
     Option.Some(firstItem) -> {
       let prevRef = Ref.new(firstItem)
-      new(() ->
+      new(fn() ->
         iter
         |> next()
-        |> Option.map((item) -> {
+        |> Option.map(fn(item) -> {
           let prev = Ref.get(prevRef)
           Ref.set(prevRef, item)
           (prev, item)
@@ -185,16 +185,16 @@ Iterator {
     Option.None -> empty(),
   },
 
-  reduce = [A, B](iter: T[A], init: B, accumulator: (accum: B, value: A) -> B): B ->
+  reduce = fn[A, B](iter: T[A], init: B, accumulator: fn(accum: B, value: A) -> B): B ->
     loop (let accum = init) -> match next(iter) {
       Option.Some(item) -> recur(accumulator(accum, item)),
       Option.None -> accum,
     },
 
-  forEach = [A](iter: T[A], fn: (item: A) -> Void): Void -> {
+  forEach = fn[A](iter: T[A], f: fn(item: A) -> Void): Void -> {
     loop () -> match next(iter) {
       Option.Some(item) -> {
-        fn(item)
+        f(item)
         recur()
       },
       Option.None -> {},
@@ -203,33 +203,33 @@ Iterator {
 }
 
 Into {
-  type T[A, B] = { into: (a: A) -> B, }
+  type T[A, B] = { into: fn(a: A) -> B, }
 }
 
 Compare {
   type Ordering = | Less | Equal | Greater,
-  type T[A] = { compare: (a1: A, a2: A) -> Ordering },
+  type T[A] = { compare: fn(a1: A, a2: A) -> Ordering },
 
-  compare = [A](cmp: T[A], a1: A, a2: A): Ordering -> cmp.compare(a1, a2),
+  compare = fn[A](cmp: T[A], a1: A, a2: A): Ordering -> cmp.compare(a1, a2),
 }
 
 Exception {
   use foreign com/pentlander/sasquach/runtime/Stdlib,
 
-  illegalState = [A](msg: String): A ->
+  illegalState = fn[A](msg: String): A ->
     Stdlib#throwIllegalStateException(msg)
 }
 
 Eq {
-  type T[A] = { equals: (val1: A, val2: A) -> Boolean, .. },
+  type T[A] = { equals: fn(val1: A, val2: A) -> Boolean, .. },
 
-  equals = [A](eq: T[A], val1: A, val2: A): Boolean -> eq.equals(val1, val2),
+  equals = fn[A](eq: T[A], val1: A, val2: A): Boolean -> eq.equals(val1, val2),
 }
 
 ToString {
-  type T[A] = { toString: (val: A) -> String, .. },
+  type T[A] = { toString: fn(val: A) -> String, .. },
 
-  toString = [A](module: T[A], val: A): String -> module.toString(val),
+  toString = fn[A](module: T[A], val: A): String -> module.toString(val),
 }
 
 Option {
@@ -241,63 +241,63 @@ Option {
 
   type T[A] = | Some(A) | None,
 
-  some = [A](value: A): T[A] -> Some(value),
+  some = fn[A](value: A): T[A] -> Some(value),
 
-  none = [A](): T[A] -> None,
+  none = fn[A](): T[A] -> None,
 
-  isSome = [A](option: T[A]): Boolean -> match option {
+  isSome = fn[A](option: T[A]): Boolean -> match option {
     Some(_) -> true,
     None -> false,
   },
 
-  wrap = [A](value: A): T[A] ->
+  wrap = fn[A](value: A): T[A] ->
     if Objects#nonNull(value) {
       Some(value)
     } else {
       None
     },
 
-  unwrap = [A](option: T[A]): A -> match option {
+  unwrap = fn[A](option: T[A]): A -> match option {
     Some(value) -> value,
     None -> Exception.illegalState("option is None"),
   },
 
-  unwrapOr = [A](option: T[A], default: A): A -> match option {
+  unwrapOr = fn[A](option: T[A], default: A): A -> match option {
     Some(value) -> value,
     None -> default,
   },
 
-  getOrElse = [A](option: T[A], fn: () -> A): A -> match option {
+  getOrElse = fn[A](option: T[A], f: fn() -> A): A -> match option {
     Some(value) -> value,
-    None -> fn(),
+    None -> f(),
   },
 
-  flatMap = [A, B](option: T[A], fn: (value: A) -> T[B]): T[B] -> match option {
-    Some(value) -> fn(value),
+  flatMap = fn[A, B](option: T[A], f: fn(value: A) -> T[B]): T[B] -> match option {
+    Some(value) -> f(value),
     None -> None,
   },
 
-  map = [A, B](option: T[A], fn: (value: A) -> B): T[B] -> match option {
-    Some(value) -> Some(fn(value)),
+  map = fn[A, B](option: T[A], f: fn(value: A) -> B): T[B] -> match option {
+    Some(value) -> Some(f(value)),
     None -> None,
   },
 
-  filter = [A](option: T[A], fn: (value: A) -> Boolean): T[A] -> match option {
-    Some(value) -> if fn(value) { Some(value) } else { None },
+  filter = fn[A](option: T[A], f: fn(value: A) -> Boolean): T[A] -> match option {
+    Some(value) -> if f(value) { Some(value) } else { None },
     None -> None,
   },
 
-  orElse = [A](option: T[A], fn: () -> T[A]): T[A] -> match option {
+  orElse = fn[A](option: T[A], f: fn() -> T[A]): T[A] -> match option {
     Some(_) -> option,
-    None -> fn(),
+    None -> f(),
   },
 
-  toResult = [A, B](option: T[A], fn: () -> B): Result.T[A, B] -> match option {
+  toResult = fn[A, B](option: T[A], f: fn() -> B): Result.T[A, B] -> match option {
     Some(value) -> Result.Ok(value),
-    None -> Result.Err(fn()),
+    None -> Result.Err(f()),
   },
 
-  equals = [A](eq: Eq.T[A], val1: T[A], val2: T[A]): Boolean ->
+  equals = fn[A](eq: Eq.T[A], val1: T[A], val2: T[A]): Boolean ->
     if isSome(val1) && isSome(val2) {
       eq.equals(unwrap(val1), unwrap(val2))
     } else {
@@ -309,40 +309,40 @@ Result {
   use std/Option,
   type T[A, B] = | Ok(A) | Err(B),
 
-  ok = [A, B](value: A): T[A, B] -> Ok(value),
-  err = [A, B](value: B): T[A, B] -> Err(value),
+  ok = fn[A, B](value: A): T[A, B] -> Ok(value),
+  err = fn[A, B](value: B): T[A, B] -> Err(value),
 
-  isOk = [A, B](result: T[A, B]): Boolean -> match result {
+  isOk = fn[A, B](result: T[A, B]): Boolean -> match result {
     Ok(_) -> true,
     Err(_) -> false,
   },
 
-  getOrElse = [A, B](result: T[A, B], fn: () -> A): A -> match result {
+  getOrElse = fn[A, B](result: T[A, B], f: fn() -> A): A -> match result {
     Ok(value) -> value,
-    Err(_) -> fn(),
+    Err(_) -> f(),
   },
 
-  flatMap = [A, B, C](result: T[A, B], fn: (value: A) -> T[C, B]): T[C, B] -> match result {
-    Ok(value) -> fn(value),
+  flatMap = fn[A, B, C](result: T[A, B], f: fn(value: A) -> T[C, B]): T[C, B] -> match result {
+    Ok(value) -> f(value),
     Err(err) -> Err(err),
   },
 
-  map = [A, B, C](result: T[A, B], fn: (value: A) -> C): T[C, B] -> match result {
-    Ok(value) -> Ok(fn(value)),
+  map = fn[A, B, C](result: T[A, B], f: fn(value: A) -> C): T[C, B] -> match result {
+    Ok(value) -> Ok(f(value)),
     Err(err) -> Err(err),
   },
 
-  orElse = [A, B](result: T[A, B], fn: () -> T[A, B]): T[A, B] -> match result {
+  orElse = fn[A, B](result: T[A, B], f: fn() -> T[A, B]): T[A, B] -> match result {
     Ok(value) -> Ok(value),
-    Err(_) -> fn(),
+    Err(_) -> f(),
   },
 
-  mapErr = [A, B, C](result: T[A, B], fn: (err: B) -> C): T[A, C] -> match result {
+  mapErr = fn[A, B, C](result: T[A, B], f: fn(err: B) -> C): T[A, C] -> match result {
     Ok(value) -> Ok(value),
-    Err(err) -> Err(fn(err)),
+    Err(err) -> Err(f(err)),
   },
 
-  toOption = [A, B](result: T[A, B]): Option.T[A] -> match result {
+  toOption = fn[A, B](result: T[A, B]): Option.T[A] -> match result {
     Ok(value) -> Option.Some(value),
     Err(_) -> Option.None,
   },
@@ -365,32 +365,32 @@ List {
 
   type T[A] = { list: ArrayList[A] },
 
-  new = [A](): T[A] -> T { list = ArrayList#new() },
+  new = fn[A](): T[A] -> T { list = ArrayList#new() },
 
-  of = [A](value: A): T[A] -> {
+  of = fn[A](value: A): T[A] -> {
     let list = ArrayList#new()
     ArrayList#add(list, value)
     T { list = list }
   },
 
-  fromJavaList = [A](list: List[A]): T[A] -> T { list = ArrayList#new(list) },
+  fromJavaList = fn[A](list: List[A]): T[A] -> T { list = ArrayList#new(list) },
 
-  fromArray = [A](arr: Array[A]): T[A] -> T { list = Stdlib#listFromArray(arr) },
+  fromArray = fn[A](arr: Array[A]): T[A] -> T { list = Stdlib#listFromArray(arr) },
 
-  conj = [A](list: T[A], value: A): T[A] -> {
+  conj = fn[A](list: T[A], value: A): T[A] -> {
     let listCopy = ArrayList#new(list.list)
     ArrayList#add(listCopy, value)
     T { list = listCopy }
   },
 
-  get = [A](list: T[A], idx: Int): A -> ArrayList#get(list.list, idx),
+  get = fn[A](list: T[A], idx: Int): A -> ArrayList#get(list.list, idx),
 
-  getOpt = [A](list: T[A], idx: Int): Option.T[A] ->
+  getOpt = fn[A](list: T[A], idx: Int): Option.T[A] ->
     if (idx >= 0 && idx < size(list)) Option.Some(ArrayList#get(list.list, idx)) else Option.None,
 
-  size = [A](list: T[A]): Int -> ArrayList#size(list.list),
+  size = fn[A](list: T[A]): Int -> ArrayList#size(list.list),
 
-  flatMap = [A, B](list: T[A], mapper: (value: A) -> T[B]): T[B] -> {
+  flatMap = fn[A, B](list: T[A], mapper: fn(value: A) -> T[B]): T[B] -> {
     let size = ArrayList#size(list.list)
     let newList = ArrayList#new()
     loop (let i = 0) ->
@@ -403,7 +403,7 @@ List {
       }
   },
 
-  map = [A, B](list: T[A], mapper: (value: A) -> B): T[B] -> {
+  map = fn[A, B](list: T[A], mapper: fn(value: A) -> B): T[B] -> {
     let size = ArrayList#size(list.list)
     let newList = ArrayList#new(size)
     loop (let i = 0) ->
@@ -416,7 +416,7 @@ List {
       }
   },
 
-  filter = [A](list: T[A], filterer: (value: A) -> Boolean): T[A] -> {
+  filter = fn[A](list: T[A], filterer: fn(value: A) -> Boolean): T[A] -> {
     let size = ArrayList#size(list.list)
     let newList = ArrayList#new(size)
     loop (let i = 0) ->
@@ -429,7 +429,7 @@ List {
       }
   },
 
-  reduce = [A, B](list: T[A], init: B, accumulator: (accum: B, value: A) -> B): B -> {
+  reduce = fn[A, B](list: T[A], init: B, accumulator: fn(accum: B, value: A) -> B): B -> {
     let size = size(list)
     loop (let i = 0, let b = init) ->
       if i < size {
@@ -440,15 +440,15 @@ List {
       }
   },
 
-  sorted = [A](list: T[A]): T[A] -> {
+  sorted = fn[A](list: T[A]): T[A] -> {
     let newList = ArrayList#new(list.list)
     Collections#sort(newList)
     T { list = newList }
   },
 
-  iter = [A](list: T[A]): Iterator.T[A] -> {
+  iter = fn[A](list: T[A]): Iterator.T[A] -> {
     let idxRef = Ref.new(0)
-    Iterator.new(() -> {
+    Iterator.new(fn() -> {
       let idx = Ref.get(idxRef)
       if idx < size(list) {
         Ref.set(idxRef, idx + 1)
@@ -459,7 +459,7 @@ List {
     })
   },
 
-  equals = [A](list: T[A], otherList: T[A], eq: Eq.T[A]): Boolean -> {
+  equals = fn[A](list: T[A], otherList: T[A], eq: Eq.T[A]): Boolean -> {
     let size = size(list)
     let otherSize = size(otherList)
     loop (let i = 0, let isEq = size == otherSize) ->
@@ -472,18 +472,18 @@ List {
       }
   },
 
-  toString = [A](list: T[A], module: ToString.T[A]): String ->
+  toString = fn[A](list: T[A], module: ToString.T[A]): String ->
     list
     |> iter()
-    |> Iterator.reduce("[", (str, item) -> str |> String.concat(module.toString(item)) |> String.concat(", "))
+    |> Iterator.reduce("[", fn(str, item) -> str |> String.concat(module.toString(item)) |> String.concat(", "))
     |> String.concat("]"),
 }
 
 Hash {
-  type T[A] = { hashCode: (value: A) -> Int, .. },
+  type T[A] = { hashCode: fn(value: A) -> Int, .. },
 
-  new = [A](fn: (value: A) -> Int): T[A] -> T {
-    hashCode = fn,
+  new = fn[A](f: fn(value: A) -> Int): T[A] -> T {
+    hashCode = f,
   }
 }
 
@@ -502,47 +502,47 @@ Map {
     map: HashMap[A, B],
   },
 
-  new = [A, B](hasher: Hash.T[A]): T[A, B] -> T {
+  new = fn[A, B](hasher: Hash.T[A]): T[A, B] -> T {
     hasher = hasher,
     map = HashMap#new()
   },
 
-  of = [A, B](hasher: Hash.T[A], key: A, value: B): T[A, B] -> {
+  of = fn[A, B](hasher: Hash.T[A], key: A, value: B): T[A, B] -> {
     let map = new(hasher)
     HashMap#put(map.map, key, value)
     map
   },
 
-  get = [A, B](map: T[A, B], key: A): Option.T[B] -> {
+  get = fn[A, B](map: T[A, B], key: A): Option.T[B] -> {
     let value = HashMap#get(map.map, key)
     Option.wrap(value)
   },
 
-  getOr = [A, B](map: T[A, B], key: A, default: B): B -> {
+  getOr = fn[A, B](map: T[A, B], key: A, default: B): B -> {
     let value = HashMap#get(map.map, key)
     Option.wrap(value) |> Option.unwrapOr(default)
   },
 
-  size = [A, B](map: T[A, B]): Int -> HashMap#size(map.map),
+  size = fn[A, B](map: T[A, B]): Int -> HashMap#size(map.map),
 
-  assoc = [A, B](map: T[A, B], key: A, value: B): T[A, B] -> {
+  assoc = fn[A, B](map: T[A, B], key: A, value: B): T[A, B] -> {
     let newMap = HashMap#new(map.map)
     HashMap#put(newMap, key, value)
     T { hasher = map.hasher, map = newMap }
   },
 
-  dissoc = [A, B](map: T[A, B], key: A): T[A, B] -> {
+  dissoc = fn[A, B](map: T[A, B], key: A): T[A, B] -> {
     let newMap = HashMap#new(map.map)
     HashMap#remove(newMap, key)
     T { hasher = map.hasher, map = newMap }
   },
 
-  update = [A, B](map: T[A, B], key: A, fn: (prev: Option.T[B]) -> B): T[A, B] -> {
-    let newValue = get(map, key) |> fn()
+  update = fn[A, B](map: T[A, B], key: A, f: fn(prev: Option.T[B]) -> B): T[A, B] -> {
+    let newValue = get(map, key) |> f()
     assoc(map, key, newValue)
   },
 
-  map = [A, B, C, D](map: T[A, B], hasher: Hash.T[C], mapper: (key: A, value: B) -> (C, D)): T[C, D] -> {
+  map = fn[A, B, C, D](map: T[A, B], hasher: Hash.T[C], mapper: fn(key: A, value: B) -> (C, D)): T[C, D] -> {
     let newMap = HashMap#new(HashMap#size(map.map))
     let entrySet = HashMap#entrySet(map.map)
     loop (let iter = Set#iterator(entrySet)) ->

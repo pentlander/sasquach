@@ -442,6 +442,7 @@ public class AstBuilder {
 
   private Function assertFunction(TreeReader ftr) {
     ftr.assertTree(TreeKind.EXPR_FUNC);
+    ftr.expectToken(TokenType.FN);
     var typeParams = eatTypeParams(ftr);
     var funcParams = expectFunctionParameterList(ftr, typeParams);
     var returnType =
@@ -553,6 +554,7 @@ public class AstBuilder {
         yield new TupleTypeNode(name, typeNodes, ttr.range());
       }
       case TreeKind.FUNCTION_TYPE -> {
+        ttr.expectToken(TokenType.FN);
         var funcParams = expectFunctionParameterList(ttr, typeParams);
         ttr.expectToken(TokenType.ARROW);
         var returnType = assertTypeNode(ttr.expectTree(TreeKind.TYPE_EXPR), typeParams);

@@ -27,6 +27,7 @@ public class Scanner {
       entry("use", USE),
       entry("type", TYPE),
       entry("typealias", TYPEALIAS),
+      entry("fn", FN),
       entry("loop", LOOP),
       entry("recur", RECUR),
       entry("true", TRUE),
@@ -271,7 +272,7 @@ public class Scanner {
     LT_EQ, GT_EQ, EQ_EQ, BANG_EQ,
     AMP_AMP, PIPE_PIPE, DOT_DOT, SLASH_SLASH,
 
-    IF, ELSE, MATCH, LET, PRINT, FOREIGN, USE, TYPE, TYPEALIAS, LOOP, RECUR,
+    IF, ELSE, MATCH, LET, PRINT, FOREIGN, USE, TYPE, TYPEALIAS, FN, LOOP, RECUR,
     TRUE, FALSE,
 
     TYPE_NAME, VALUE_NAME, CHAR, STRING, INT_LIKE, DOUBLE_LIKE,
@@ -319,6 +320,7 @@ public class Scanner {
         case USE -> "use";
         case TYPE -> "type";
         case TYPEALIAS -> "typealias";
+        case FN -> "fn";
         case LOOP -> "loop";
         case RECUR -> "recur";
         case TRUE -> "true";

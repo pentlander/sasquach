@@ -10,12 +10,12 @@ IO {
     use std/Iterator,
     use std/Option,
 
-    println = (string: String): Void -> PrintStream#println(System#out, string),
+    println = fn(string: String): Void -> PrintStream#println(System#out, string),
 
-    stdinLines = (): Iterator.T[String] -> {
+    stdinLines = fn(): Iterator.T[String] -> {
       let reader = System#in |> InputStreamReader#new() |> BufferedReader#new()
-      Iterator.new(() -> reader |> BufferedReader#readLine() |> Option.wrap())
+      Iterator.new(fn() -> reader |> BufferedReader#readLine() |> Option.wrap())
     },
 
-    readString = (path: String): String -> Path#of(path) |> Files#readString(),
+    readString = fn(path: String): String -> Path#of(path) |> Files#readString(),
 }

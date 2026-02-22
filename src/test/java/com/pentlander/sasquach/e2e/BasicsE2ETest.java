@@ -20,7 +20,7 @@ public class BasicsE2ETest extends BaseTest {
   void booleanValue(String boolStr, boolean actualResult) throws Exception {
     var clazz = compile( """
         Main {
-          main = (): Boolean -> %s
+          main = fn(): Boolean -> %s
         }
         """.formatted(boolStr));
     boolean result = invokeMain(clazz);
@@ -69,7 +69,7 @@ public class BasicsE2ETest extends BaseTest {
       var typeName = type.typeNameStr();
       var clazz = compile( """
         Main {
-          main = (): %s -> {
+          main = fn(): %s -> {
             let var: %s = %s
             var
           }
@@ -87,7 +87,7 @@ public class BasicsE2ETest extends BaseTest {
         Main {
           use foreign java/lang/StringBuilder,
         
-          main = (): StringBuilder -> StringBuilder#new("hi")
+          main = fn(): StringBuilder -> StringBuilder#new("hi")
         }
         """);
       StringBuilder result = invokeMain(clazz);
@@ -102,7 +102,7 @@ public class BasicsE2ETest extends BaseTest {
           use foreign java/nio/file/Path,
           use foreign java/nio/file/Paths,
         
-          main = (): Path -> Paths#get("/etc")
+          main = fn(): Path -> Paths#get("/etc")
         }
         """);
       Path result = invokeMain(clazz);
@@ -118,7 +118,7 @@ public class BasicsE2ETest extends BaseTest {
           use foreign java/nio/file/Path,
           use foreign java/nio/file/Paths,
         
-          main = (): Path -> Paths#get("/etc", "hi.txt")
+          main = fn(): Path -> Paths#get("/etc", "hi.txt")
         }
         """);
       Path result = invokeMain(clazz);
@@ -134,7 +134,7 @@ public class BasicsE2ETest extends BaseTest {
           use foreign java/nio/file/Path,
           use foreign java/nio/file/Paths,
         
-          main = (): Path -> Paths#get("/etc", "foo", "hi.txt")
+          main = fn(): Path -> Paths#get("/etc", "foo", "hi.txt")
         }
         """);
       Path result = invokeMain(clazz);
@@ -149,7 +149,7 @@ public class BasicsE2ETest extends BaseTest {
         Main {
           use foreign java/lang/String,
         
-          main = (): String -> String#concat("he", "llo")
+          main = fn(): String -> String#concat("he", "llo")
         }
         """);
       String result = invokeMain(clazz);
@@ -168,7 +168,7 @@ public class BasicsE2ETest extends BaseTest {
         Main {
           use foreign com/pentlander/sasquach/e2e/BasicsE2ETest$ForeignMemberAccessTest$IntBox,
         
-          main = (): Int -> {
+          main = fn(): Int -> {
             let box = IntBox#new(11)
             box#i
           }
@@ -186,7 +186,7 @@ public class BasicsE2ETest extends BaseTest {
           use foreign java/io/PrintStream,
           use foreign java/lang/System,
         
-          main = (): PrintStream -> System#out
+          main = fn(): PrintStream -> System#out
         }
         """);
       PrintStream ps = invokeMain(clazz);
@@ -206,9 +206,9 @@ public class BasicsE2ETest extends BaseTest {
   void functionCall() throws Exception {
     var clazz = compile( """
         Main {
-          foo = (): Int -> 5,
+          foo = fn(): Int -> 5,
         
-          main = (): Int -> foo()
+          main = fn(): Int -> foo()
         }
         """);
     int result = invokeMain(clazz);
@@ -220,9 +220,9 @@ public class BasicsE2ETest extends BaseTest {
   void functionCall_withArg() throws Exception {
     var clazz = compile( """
         Main {
-          foo = (n: Int): Int -> 5,
+          foo = fn(n: Int): Int -> 5,
         
-          main = (): Int -> foo(4)
+          main = fn(): Int -> foo(4)
         }
         """);
     int result = invokeMain(clazz);
@@ -234,9 +234,9 @@ public class BasicsE2ETest extends BaseTest {
   void functionCall_withArgs() throws Exception {
     var clazz = compile( """
         Main {
-          foo = (str: String, n: Int): Int -> 5,
+          foo = fn(str: String, n: Int): Int -> 5,
         
-          main = (): Int -> foo("foo", 7)
+          main = fn(): Int -> foo("foo", 7)
         }
         """);
     int result = invokeMain(clazz);
@@ -248,9 +248,9 @@ public class BasicsE2ETest extends BaseTest {
   void functionCall_withArgsBinary() throws Exception {
     var clazz = compile( """
         Main {
-          foo = (str: String, n: Int): Int -> 5,
+          foo = fn(str: String, n: Int): Int -> 5,
         
-          main = (): Int -> foo("foo", 7 + 2)
+          main = fn(): Int -> foo("foo", 7 + 2)
         }
         """);
     int result = invokeMain(clazz);
@@ -262,7 +262,7 @@ public class BasicsE2ETest extends BaseTest {
   void structLiteralFields() throws Exception {
     var clazz = compile( """
         Main {
-          main = (): { boolField: Boolean, intField: Int, strField: String, dblField: Double} -> {
+          main = fn(): { boolField: Boolean, intField: Int, strField: String, dblField: Double} -> {
             boolField = true,
             intField = 3,
             strField = "hi",
@@ -282,8 +282,8 @@ public class BasicsE2ETest extends BaseTest {
   void structLiteralFunctions() throws Exception {
     var clazz = compile( """
         Main {
-          main = (): String ->
-            { func = (): String -> "hi" }.func()
+          main = fn(): String ->
+            { func = fn(): String -> "hi" }.func()
         }
         """);
     String result = invokeMain(clazz);
@@ -296,7 +296,7 @@ public class BasicsE2ETest extends BaseTest {
   void ifExpression(boolean bool, int actualResult) throws Exception {
     var clazz = compile( """
         Main {
-          main = (): Int -> if (%s) 10 else 5
+          main = fn(): Int -> if (%s) 10 else 5
         }
         """.formatted(bool));
     int result = invokeMain(clazz);
@@ -309,7 +309,7 @@ public class BasicsE2ETest extends BaseTest {
   void notExpression(boolean left, boolean right) throws Exception {
     var clazz = compile( """
         Main {
-          main = (): Boolean -> !%s
+          main = fn(): Boolean -> !%s
         }
         """.formatted(left));
     boolean result = invokeMain(clazz);
@@ -322,7 +322,7 @@ public class BasicsE2ETest extends BaseTest {
   void booleanExpressionTrue(boolean left, String operator, boolean right) throws Exception {
     var clazz = compile( """
         Main {
-          main = (): Boolean -> %s %s %s
+          main = fn(): Boolean -> %s %s %s
         }
         """.formatted(left, operator, right));
     boolean result = invokeMain(clazz);
@@ -335,7 +335,7 @@ public class BasicsE2ETest extends BaseTest {
   void booleanExpressionFalse(boolean left, String operator, boolean right) throws Exception {
     var clazz = compile( """
         Main {
-          main = (): Boolean -> %s %s %s
+          main = fn(): Boolean -> %s %s %s
         }
         """.formatted(left, operator, right));
     boolean result = invokeMain(clazz);
@@ -347,7 +347,7 @@ public class BasicsE2ETest extends BaseTest {
   void complexBooleanExpression() throws Exception {
     var clazz = compile( """
         Main {
-          main = (): Boolean -> true && false || true
+          main = fn(): Boolean -> true && false || true
         }
         """);
     boolean result = invokeMain(clazz);
@@ -360,7 +360,7 @@ public class BasicsE2ETest extends BaseTest {
   void intCompareOperatorNotEquals(String compareOp, boolean actualResult) throws Exception {
     var clazz = compile( """
         Main {
-          main = (): Boolean -> 6 %s 3
+          main = fn(): Boolean -> 6 %s 3
         }
         """.formatted(compareOp));
     boolean result = invokeMain(clazz);
@@ -373,7 +373,7 @@ public class BasicsE2ETest extends BaseTest {
   void intCompareOperatorEquals(String compareOp, boolean actualResult) throws Exception {
     var clazz = compile( """
         Main {
-          main = (): Boolean -> 3 %s 3
+          main = fn(): Boolean -> 3 %s 3
         }
         """.formatted(compareOp));
     boolean result = invokeMain(clazz);
@@ -386,7 +386,7 @@ public class BasicsE2ETest extends BaseTest {
   void intMathOperator(String mathOp, int actualResult) throws Exception {
     var clazz = compile( """
         Main {
-          main = (): Int -> 6 %s 3
+          main = fn(): Int -> 6 %s 3
         }
         """.formatted(mathOp));
     int result = invokeMain(clazz);
