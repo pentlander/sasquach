@@ -6,6 +6,7 @@ import static java.util.Objects.requireNonNullElse;
 import static java.util.Objects.requireNonNullElseGet;
 import static java.util.stream.Collectors.joining;
 
+import com.pentlander.sasquach.BasicError;
 import com.pentlander.sasquach.PackageName;
 import com.pentlander.sasquach.RangedErrorList;
 import com.pentlander.sasquach.SourcePath;
@@ -116,13 +117,13 @@ public class AstBuilder {
     var namedTypeNode = (NamedTypeNode) assertNamedTypeNode(tr.expectTree(), List.of());
     var typeId = (TypeId) namedTypeNode.id();
     if (tr.eatToken(TokenType.L_PAREN) != null) {
-      var patternVars = tr.filterChildren(TokenType.NAME)
+      var patternVars = tr.filterChildren(TokenType.VALUE_NAME)
           .map(AstBuilder::id)
           .map(PatternVariable::new)
           .toList();
       return new Pattern.VariantTuple(typeId, patternVars, tr.range());
     } else if (tr.eatToken(TokenType.L_CURLY) != null) {
-      var patternVars = tr.filterChildren(TokenType.NAME)
+      var patternVars = tr.filterChildren(TokenType.VALUE_NAME)
           .map(AstBuilder::id)
           .map(PatternVariable::new)
           .toList();
@@ -229,14 +230,21 @@ public class AstBuilder {
       case TreeKind.EXPR_FUNC -> assertFunction(tr);
       case TreeKind.EXPR_LITERAL -> {
         var token = tr.expectToken();
+        var literalValue = requireNonNullElse(token.literal(), token.lexeme());
         var type = switch (token.type()) {
           case TRUE, FALSE -> BuiltinType.BOOLEAN;
           case INT_LIKE -> BuiltinType.INT;
           case DOUBLE_LIKE -> BuiltinType.DOUBLE;
           case STRING -> BuiltinType.STRING;
+          case CHAR -> {
+            if (literalValue.length() != 1) {
+              moduleCtx.addError(new BasicError("Invalid char: " + token.literal(), tr.range()));
+            }
+            yield BuiltinType.CHAR;
+          }
           default -> throw illegalTokenType(token);
         };
-        yield new Value(type, requireNonNullElse(token.literal(), token.lexeme()), token.range());
+        yield new Value(type, literalValue, token.range());
       }
       case TreeKind.EXPR_MEMBER_ACCESS -> {
         var expr = expectExpr(tr);
@@ -315,7 +323,7 @@ public class AstBuilder {
           switch (sstr.peekToken().type()) {
             case USE -> useTrs.add(sstr);
             case TYPE, TYPEALIAS -> typeTrs.add(sstr);
-            case NAME -> memberTrs.add(sstr);
+            case VALUE_NAME -> memberTrs.add(sstr);
             case DOT_DOT -> spreadTrs.add(sstr);
           }
         });
@@ -326,7 +334,7 @@ public class AstBuilder {
       boolean isForeign = useTr.eatToken(TokenType.FOREIGN) != null;
       var qualNameTr = useTr.expectTree(TreeKind.QUALIFIED_NAME);
       var names = qualNameTr
-          .filterChildren(TokenType.NAME)
+          .filterChildren(TokenType.TYPE_NAME, TokenType.VALUE_NAME)
           .toList();
       var packageName = new PackageName(names.subList(0, names.size() - 1)
           .stream()
@@ -352,7 +360,7 @@ public class AstBuilder {
     for (var origTypeTr : typeTrs) {
       var ttr = origTypeTr.copy();
       ttr.expectToken();
-      var name = typeName(ttr.expectToken(TokenType.NAME));
+      var name = typeName(ttr.expectToken(TokenType.TYPE_NAME));
       var moduleName = (ModuleName) structName;
       moduleCtx.putTypeName(name, moduleName.name().qualifyInner(name));
     }
@@ -372,7 +380,7 @@ public class AstBuilder {
               TreeKind.VARIANT_TYPE_TUPLE,
               TreeKind.VARIANT_TYPE_SINGLETON).map(vttr -> {
                 vttr.expectToken(TokenType.PIPE);
-                var token = vttr.expectToken(TokenType.NAME);
+                var token = vttr.expectToken(TokenType.TYPE_NAME);
                 var name = moduleName.qualifyInner(typeName(token));
                 var typeId = new TypeId(name, token.singleRange());
                 moduleCtx.putTypeName(name.simpleName(), name);
@@ -451,9 +459,9 @@ public class AstBuilder {
 
   private TypeNode assertNamedTypeNode(TreeReader ttr, List<TypeParameterNode> typeParams) {
     ttr.assertTree(TreeKind.NAMED_TYPE);
-    var firstTypeNameToken = ttr.expectToken(TokenType.NAME);
+    var firstTypeNameToken = ttr.expectToken(TokenType.TYPE_NAME);
     ttr.eatToken(TokenType.DOT);
-    var secondTypeNameToken = ttr.eatToken(TokenType.NAME);
+    var secondTypeNameToken = ttr.eatToken(TokenType.TYPE_NAME);
     TypeIdentifier typeId;
     // If the name is not qualified with a module, resolve the name as either a builtin type or
     // a local type
@@ -557,7 +565,7 @@ public class AstBuilder {
         .map(fptr -> {
           var id = expectId(fptr);
           Id label = null;
-          var nameToken = fptr.eatToken(TokenType.NAME);
+          var nameToken = fptr.eatToken(TokenType.VALUE_NAME);
           if (nameToken != null) {
             label = id;
             id = id(nameToken);
@@ -584,7 +592,7 @@ public class AstBuilder {
       return List.of();
     }
 
-    return tpltr.filterChildren(TokenType.NAME).map(nameToken -> {
+    return tpltr.filterChildren(TokenType.TYPE_NAME).map(nameToken -> {
       var typeName = typeName(nameToken);
       return new TypeParameterNode(new TypeParameterId(typeName, nameToken.singleRange()));
     }).toList();
@@ -603,12 +611,17 @@ public class AstBuilder {
   }
 
   private static Id expectId(TreeReader tr) {
-    var token = tr.expectToken(TokenType.NAME);
-    return id(token);
+    var token = tr.peekToken();
+    if (token.hasType(TokenType.TYPE_NAME) || token.hasType(TokenType.VALUE_NAME)) {
+      tr.advance();
+      return id(token);
+    }
+    // Fall through to error
+    return id(tr.expectToken(TokenType.VALUE_NAME));
   }
 
   private TypeId expectTypeId(TreeReader treeReader) {
-    var token = treeReader.expectToken(TokenType.NAME);
+    var token = treeReader.expectToken(TokenType.TYPE_NAME);
     var name = typeName(token);
     if (BuiltinType.fromStringOpt(name.toString()).isPresent()) {
       throw new IllegalStateException("Type name cannot be a builtin type: " + name);
@@ -619,7 +632,7 @@ public class AstBuilder {
   }
 
   private TypeId expectForiegnTypeId(TreeReader treeReader) {
-    var token = treeReader.expectToken(TokenType.NAME);
+    var token = treeReader.expectToken(TokenType.TYPE_NAME);
     var name = typeName(token);
     var qualName = moduleCtx.getTypeName(name);
     if (qualName == null) {
@@ -631,12 +644,12 @@ public class AstBuilder {
   }
 
   private static UnqualifiedName expectName(TreeReader tr) {
-    return new UnqualifiedName(tr.expectToken(TokenType.NAME).lexeme());
+    return new UnqualifiedName(tr.expectToken(TokenType.VALUE_NAME).lexeme());
   }
 
   private QualifiedModuleId qualifiedModuleId(TreeReader tr) {
     var names = tr.assertTree(TreeKind.QUALIFIED_NAME)
-        .filterChildren(TokenType.NAME)
+        .filterChildren(TokenType.TYPE_NAME, TokenType.VALUE_NAME)
         .map(Token::lexeme)
         .toList();
     var packageName = new PackageName(String.join("/", names.subList(0, names.size() - 1)));

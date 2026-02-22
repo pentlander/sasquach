@@ -2,7 +2,7 @@ plugins {
     java
     id("application")
     // Needed for classindex
-    id("com.github.mrcjkb.module-finder") version "0.0.7"
+    id("org.gradlex.extra-java-module-info") version "1.13.1"
 }
 
 group = "com.pentlander"
@@ -10,6 +10,11 @@ version = "1.0-SNAPSHOT"
 
 repositories {
     mavenCentral()
+}
+
+extraJavaModuleInfo {
+    failOnMissingModuleInfo.set(false)
+    automaticModule("org.atteo.classindex:classindex", "classindex")
 }
 
 java {
@@ -34,6 +39,7 @@ dependencies {
     testImplementation("org.assertj:assertj-core:3.23.1")
     testImplementation("org.mockito:mockito-core:4.8.0")
     testRuntimeOnly("org.junit.jupiter:junit-jupiter-engine")
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 
 tasks.withType<JavaCompile>().configureEach {

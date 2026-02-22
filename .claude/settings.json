@@ -1,0 +1,12 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(./gradlew *)",
+      "Bash(java *)",
+      "WebSearch",
+      "WebFetch(domain:github.com)",
+      "WebFetch(domain:plugins.gradle.org)",
+      "mcp__jetbrains__*"
+    ]
+  }
+}

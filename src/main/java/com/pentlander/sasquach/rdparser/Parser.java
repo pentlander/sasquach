@@ -104,6 +104,28 @@ public class Parser {
     return peek().equals(tokenType);
   }
 
+  /** Check if the current token is any name (TYPE_NAME or VALUE_NAME). */
+  boolean atName() {
+    return at(TokenType.TYPE_NAME) || at(TokenType.VALUE_NAME);
+  }
+
+  /** Advance the cursor if the token is any name. */
+  boolean eatName() {
+    return eat(TokenType.TYPE_NAME) || eat(TokenType.VALUE_NAME);
+  }
+
+  /** Advance the cursor if the token is any name, otherwise report an error. */
+  void expectName() {
+    if (!eatName()) {
+      expect(TokenType.VALUE_NAME);
+    }
+  }
+
+  /** Check if the token at the given lookahead offset is on a new line. */
+  boolean isNewlineBefore(int lookahead) {
+    return newlineTokenIndexes.contains(current + lookahead);
+  }
+
   /** Advance the cursor if the token type matches. */
   boolean eat(TokenType tokenType) {
     if (at(tokenType)) {
@@ -403,6 +425,13 @@ public class Parser {
     Stream<Token> filterChildren(TokenType tokenType) {
       return children.stream()
           .flatMap(child -> child instanceof ChildToken(var ct) && ct.type().equals(tokenType)
+              ? Stream.of(ct) : Stream.empty());
+    }
+
+    Stream<Token> filterChildren(TokenType ...tokenTypes) {
+      var tokenTypeSet = Set.of(tokenTypes);
+      return children.stream()
+          .flatMap(child -> child instanceof ChildToken(var ct) && tokenTypeSet.contains(ct.type())
               ? Stream.of(ct) : Stream.empty());
     }
 

@@ -1,4 +1,13 @@
 # Todo List
+
+## Grammar Simplification (LL(1))
+Make the grammar LL(1) by eliminating all backtracking and multi-token lookahead from the parser.
+Each change builds on the prior.
+
+1. **Split `NAME` into `TYPE_NAME` / `VALUE_NAME` in Scanner** — Emit `TYPE_NAME` for uppercase-initial identifiers, `VALUE_NAME` for lowercase/underscore-initial. Makes named struct vs var reference LL(1).
+2. **Make `recur` a keyword** — Add `recur` to scanner keywords, parse as `EXPR_RECUR`. Removes string-comparison hack in AstBuilder.
+3. **Introduce `fn` keyword for lambdas and function types** — `(x) -> x + 1` becomes `fn(x) -> x + 1`. `(x: Int) -> Int` becomes `fn(x: Int) -> Int`. Eliminates paren/tuple/lambda backtracking and type-level multi-token lookahead.
+4. **Introduce `struct` keyword for anonymous struct literals** — `{ foo = bar }` becomes `struct { foo = bar }`. `{` alone is always a block. Eliminates block/struct backtracking.
 * Unify FunctionCall and ForeignFunctionCall
 * Symbol table for names
 * Preconditions built into type signature

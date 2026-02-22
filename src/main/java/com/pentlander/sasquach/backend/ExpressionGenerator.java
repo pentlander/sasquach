@@ -89,6 +89,17 @@ final class ExpressionGenerator {
     contextNode = node;
   }
 
+  /** Push an integer constant using the appropriate JVM instruction based on value range. */
+  private static void pushInt(CodeBuilder cob, int value) {
+    if (value >= Byte.MIN_VALUE && value <= Byte.MAX_VALUE) {
+      cob.bipush(value);
+    } else if (value >= Short.MIN_VALUE && value <= Short.MAX_VALUE) {
+      cob.sipush(value);
+    } else {
+      cob.ldc(value);
+    }
+  }
+
   public ExpressionGenerator initParams() {
     localVarMeta.varMeta().forEach(this::attachVarMeta);
     return this;
@@ -186,9 +197,9 @@ final class ExpressionGenerator {
               boolean boolValue = Boolean.parseBoolean(literal);
               cob.bipush(boolValue? 1 : 0);
             }
-            case INT, CHAR, BYTE, SHORT -> {
+            case INT, BYTE, SHORT -> {
               int intValue = Integer.parseInt(literal);
-              cob.bipush(intValue);
+              pushInt(cob, intValue);
             }
             case LONG -> {
               long longValue = Long.parseLong(literal);
@@ -202,6 +213,7 @@ final class ExpressionGenerator {
               double doubleValue = Double.parseDouble(literal);
               cob.ldc(doubleValue);
             }
+            case CHAR -> pushInt(cob, literal.charAt(0));
             case STRING -> cob.ldc(literal.replace("\"", ""));
             case VOID -> cob.aconst_null();
           }
@@ -209,8 +221,8 @@ final class ExpressionGenerator {
       }
       case TArrayValue arrayValue -> {
         // TODO: Support primitive arrays.
-        cob.bipush(arrayValue.expressions().size())
-            .anewarray(arrayValue.type().classDesc().componentType());
+        pushInt(cob, arrayValue.expressions().size());
+        cob.anewarray(arrayValue.type().classDesc().componentType());
 
         var expressions = arrayValue.expressions();
         for (int i = 0; i < expressions.size(); i++) {
@@ -325,10 +337,12 @@ final class ExpressionGenerator {
         var anonFuncName = anonFunctions.add(func);
         var captures = func.captures();
 
-        cob.bipush(captures.size()).anewarray(ConstantDescs.CD_Object);
+        pushInt(cob, captures.size());
+        cob.anewarray(ConstantDescs.CD_Object);
         for (int i = 0; i < captures.size(); i++) {
           var capture = captures.get(i);
-          cob.dup().bipush(i);
+          cob.dup();
+          pushInt(cob, i);
           generateLoadVar(capture);
           GeneratorUtil.box(cob, capture.variableType());
           cob.aastore();

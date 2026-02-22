@@ -92,6 +92,23 @@ public class Scanner {
     return sourceStr().charAt(current + 1);
   }
 
+  private void addChar() {
+    while (peek() != '\'' && peek() != '\n' && !isAtEnd()) {
+      advance();
+    }
+
+    if (isAtEnd() || peek() == '\n') {
+      addToken(ERROR_TOKEN);
+      return;
+    }
+
+    // The closing '
+    advance();
+    // Trim the surrounding single quotes.
+    String value = sourceStr().substring(start + 1, current - 1);
+    addToken(CHAR, value);
+  }
+
   private void addString() {
     while (peek() != '"' && peek() != '\n' && !isAtEnd()) {
       advance();
@@ -145,7 +162,8 @@ public class Scanner {
     while (isJavaIdentifierPart(peek()) && !isAtEnd()) advance();
 
     var text = currentSubstring();
-    var tokenType = KEYWORDS.getOrDefault(text, NAME);
+    var tokenType = KEYWORDS.getOrDefault(text,
+        Character.isUpperCase(text.charAt(0)) ? TYPE_NAME : VALUE_NAME);
     addToken(tokenType);
   }
 
@@ -192,6 +210,7 @@ public class Scanner {
           addToken(ERROR_TOKEN);
         }
       }
+      case '\'' -> addChar();
       case '"' -> addString();
       case '\n' -> {
         newlineTokenIndexes.add(tokens.size());
@@ -254,7 +273,7 @@ public class Scanner {
     IF, ELSE, MATCH, LET, PRINT, FOREIGN, USE, TYPE, TYPEALIAS, LOOP,
     TRUE, FALSE,
 
-    NAME, STRING, INT_LIKE, DOUBLE_LIKE,
+    TYPE_NAME, VALUE_NAME, CHAR, STRING, INT_LIKE, DOUBLE_LIKE,
 
     ERROR_TOKEN, EOF;
 
@@ -302,7 +321,9 @@ public class Scanner {
         case LOOP -> "loop";
         case TRUE -> "true";
         case FALSE -> "false";
-        case NAME -> "Name";
+        case TYPE_NAME -> "type name (starts with uppercase)";
+        case VALUE_NAME -> "value name (starts with lowercase)";
+        case CHAR -> "Char";
         case STRING -> "String";
         case INT_LIKE -> "Int";
         case DOUBLE_LIKE -> "Double";

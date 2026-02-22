@@ -52,10 +52,10 @@ public class SasquachParser {
   void compilationUnit() {
     var mark = p.open();
     while (!p.isAtEnd()) {
-      if (p.at(NAME)) {
+      if (p.at(TYPE_NAME)) {
         module();
       } else if (!p.eat(EOF)) {
-        p.advanceWithError("expected a module name");
+        p.advanceWithError("module name (must start with uppercase letter)");
       }
     }
     p.close(mark, TreeKind.COMP_UNIT);
@@ -63,7 +63,7 @@ public class SasquachParser {
 
   private void module() {
     // Module identifier
-    var mark = expectOpen(NAME);
+    var mark = expectOpen(TYPE_NAME);
     if (p.at(L_CURLY)) {
       struct();
     }
@@ -92,7 +92,7 @@ public class SasquachParser {
   // TypeParamList = '[' Identifier (',' Identifier)* ']'
   private void typeParamList() {
     var mark = expectOpen(L_BRACK);
-    commaSeparated(R_BRACK, () -> p.eat(NAME), () -> {});
+    commaSeparated(R_BRACK, () -> p.eat(TYPE_NAME), () -> {});
     p.close(mark, TreeKind.TYPE_PARAM_LIST);
   }
 
@@ -100,7 +100,7 @@ public class SasquachParser {
     var mark = assertOpen(PIPE);
     do {
       var variantMark = expectOpen(PIPE);
-      p.expect(NAME);
+      p.expect(TYPE_NAME);
       if (p.at(L_CURLY)) {
         typeExpr();
         p.close(variantMark, TreeKind.VARIANT_TYPE_STRUCT);
@@ -122,9 +122,9 @@ public class SasquachParser {
     boolean shouldContinue = true;
     while (!p.at(R_CURLY) && !p.isAtEnd() && shouldContinue) {
       switch (p.peek()) {
-        case NAME -> assertTree(NAME, TreeKind.STRUCT_TYPE_MEMBER, this::typeAnnotation);
+        case VALUE_NAME -> assertTree(VALUE_NAME, TreeKind.STRUCT_TYPE_MEMBER, this::typeAnnotation);
         case DOT_DOT -> assertTree(DOT_DOT, TreeKind.STRUCT_TYPE_SPREAD, () -> {
-          if (p.at(NAME)) namedType();
+          if (p.at(TYPE_NAME)) namedType();
         });
         default -> shouldContinue = false;
       }
@@ -152,9 +152,9 @@ public class SasquachParser {
 
   // NamedType = Identifier ('.' Identifier)? TypeArgList?
   private void namedType() {
-    var mark = expectOpen(NAME);
+    var mark = expectOpen(TYPE_NAME);
     if (p.eat(DOT)) {
-      p.expect(NAME);
+      p.expect(TYPE_NAME);
     }
 
     if (p.at(L_BRACK)) {
@@ -167,9 +167,9 @@ public class SasquachParser {
   // FunctionParam = Identifier? Identifier TypeAnnotation? ('=' Expression)?
   private void functionParam() {
     // Either the label or the param name
-    assertTree(NAME, TreeKind.FUNCTION_PARAM, () -> {
+    assertTree(VALUE_NAME, TreeKind.FUNCTION_PARAM, () -> {
       // If consume the next Identifier as well in case the first was a label
-      p.eat(NAME);
+      p.eat(VALUE_NAME);
       if (p.at(COLON)) {
         typeAnnotation();
       }
@@ -184,7 +184,7 @@ public class SasquachParser {
     assertTree(
         L_PAREN,
         TreeKind.FUNCTION_PARAM_LIST,
-        () -> commaSeparated(R_PAREN, () -> p.at(NAME), this::functionParam));
+        () -> commaSeparated(R_PAREN, () -> p.at(VALUE_NAME), this::functionParam));
   }
 
   // FunctionType = FunctionParamList '->' TypeExpr
@@ -205,7 +205,7 @@ public class SasquachParser {
 
   private boolean isTypeExprStart() {
     return switch (p.peek()) {
-      case L_CURLY, NAME, L_PAREN -> true;
+      case L_CURLY, TYPE_NAME, L_PAREN -> true;
       default -> false;
     };
   }
@@ -220,15 +220,15 @@ public class SasquachParser {
       // StructType
       case L_CURLY -> structType();
       // NamedType
-      case NAME -> namedType();
+      case TYPE_NAME -> namedType();
       // FunctionType | TupleType
       case L_PAREN -> {
         switch (p.nth(1)) {
           case EOF -> {}
-          // Must
+          // Must be a function type: () ->
           case R_PAREN -> functionType();
           // Could still be either a function type or a tuple type
-          case NAME -> {
+          case TYPE_NAME, VALUE_NAME -> {
             switch (p.nth(2)) {
               //  foo followed by '[A]' | ',' means it must be a tuple type.
               case L_BRACK, COMMA, R_PAREN -> tupleType();
@@ -267,17 +267,19 @@ public class SasquachParser {
   }
 
   private void qualifiedName() {
-    assertTree(NAME, TreeKind.QUALIFIED_NAME, () -> {
-        do {
-          p.expect(SLASH);
-          p.expect(NAME);
-        } while (p.at(SLASH) && !p.isAtEnd());
-    });
+    assertAt(TYPE_NAME, VALUE_NAME);
+    var mark = p.open();
+    p.advance();
+    do {
+      p.expect(SLASH);
+      p.expectName();
+    } while (p.at(SLASH) && !p.isAtEnd());
+    p.close(mark, TreeKind.QUALIFIED_NAME);
   }
 
   private void varDecl() {
     assertTree(LET, TreeKind.VAR_DECL, () -> {
-      p.expect(NAME);
+      p.expect(VALUE_NAME);
       if (p.at(COLON)) {
         typeAnnotation();
       }
@@ -287,7 +289,7 @@ public class SasquachParser {
   }
 
   private boolean isPatternStart() {
-    return p.peek() == NAME;
+    return p.peek() == TYPE_NAME;
   }
   private void pattern() {
     checkStart(this::isPatternStart, "pattern");
@@ -296,9 +298,9 @@ public class SasquachParser {
     namedType();
     // Named tuple pattern
     if (p.eat(L_PAREN)) {
-      commaSeparated(R_PAREN, () -> p.at(NAME), p::advance);
+      commaSeparated(R_PAREN, () -> p.at(VALUE_NAME), p::advance);
     } else if (p.eat(L_CURLY)) {
-      commaSeparated(R_CURLY, () -> p.at(NAME), p::advance);
+      commaSeparated(R_CURLY, () -> p.at(VALUE_NAME), p::advance);
     }
     p.close(mark, TreeKind.PATTERN);
   }
@@ -337,7 +339,7 @@ public class SasquachParser {
     switch (p.peek()) {
       case LET -> {
         p.advance();
-        p.expect(NAME);
+        p.expect(VALUE_NAME);
         if (p.at(COLON)) {
           typeAnnotation();
         }
@@ -507,7 +509,40 @@ public class SasquachParser {
   }
 
   private boolean atExprStart() {
-    return p.at(NAME) || atExprDelimitedStart();
+    return p.at(TYPE_NAME) || p.at(VALUE_NAME) || atExprDelimitedStart();
+  }
+
+  /**
+   * Bounded lookahead to detect named struct construction.
+   * Must be called when at TYPE_NAME. Checks for patterns like:
+   * <ul>
+   *   <li>{@code Foo { ... }}</li>
+   *   <li>{@code Foo.T { ... }}</li>
+   *   <li>{@code Foo[Int] { ... }}</li>
+   *   <li>{@code Foo.T[Int] { ... }}</li>
+   * </ul>
+   */
+  private boolean isNamedStructStart() {
+    int offset = 1;
+
+    // Skip optional DOT TYPE_NAME (qualified name like Foo.T)
+    if (p.nth(offset) == DOT && p.nth(offset + 1) == TYPE_NAME) {
+      offset += 2;
+    }
+
+    // Skip optional type args [...]
+    if (p.nth(offset) == L_BRACK) {
+      offset++;
+      int depth = 1;
+      while (depth > 0 && p.nth(offset) != EOF) {
+        if (p.nth(offset) == L_BRACK) depth++;
+        else if (p.nth(offset) == R_BRACK) depth--;
+        offset++;
+      }
+    }
+
+    // Must be followed by L_CURLY on the same line
+    return p.nth(offset) == L_CURLY && !p.isNewlineBefore(offset);
   }
 
   private void expr() {
@@ -526,28 +561,31 @@ public class SasquachParser {
         if (atExprDelimitedStart()) {
           opState.addOperand(exprDelimited());
           opState.toggleState();
-        } else if (p.at(NAME)) {
-          // Don't know if this is a var reference, func call, named struct, etc. until we see the next token
+        } else if (p.at(TYPE_NAME)) {
           var mark = p.open();
-          boolean parsedNamedStruct = tryParse(() -> {
+          if (p.nth(1) == POUND) {
+            // Foreign access: System#out
+            p.advance();
+            p.advance(); // POUND
+            p.expect(VALUE_NAME);
+            p.close(mark, TreeKind.EXPR_FOREIGN_ACCESS);
+          } else if (isNamedStructStart()) {
+            // Named struct: Foo { ... }, Foo.T { ... }, Foo[Int] { ... }
             namedType();
-            if (p.startOfLine()) {
-              throw new BacktrackException("'{' must be on the same line as struct name");
-            }
             struct();
-          });
-
-          if (parsedNamedStruct) {
             p.close(mark, TreeKind.EXPR_NAMED_STRUCT);
           } else {
+            // Bare type reference: None, Option (let pratt handle DOT, APPLY)
             p.advance();
-            if (p.eat(POUND)) {
-              p.expect(NAME);
-              p.close(mark, TreeKind.EXPR_FOREIGN_ACCESS);
-            } else {
-              p.close(mark, TreeKind.EXPR_VAR_REF);
-            }
+            p.close(mark, TreeKind.EXPR_VAR_REF);
           }
+          opState.addOperand(mark);
+          opState.toggleState();
+        } else if (p.at(VALUE_NAME)) {
+          // Always a var reference
+          var mark = p.open();
+          p.advance();
+          p.close(mark, TreeKind.EXPR_VAR_REF);
           opState.addOperand(mark);
           opState.toggleState();
         } else if (p.at(R_PAREN) && opState.isOpen() && opState.peekOperator() == Operator.APPLY) {
@@ -606,7 +644,7 @@ public class SasquachParser {
 
   private boolean atExprDelimitedStart() {
     return switch (p.peek()) {
-      case TRUE, FALSE, INT_LIKE, DOUBLE_LIKE, STRING, LOOP, MATCH, L_PAREN, L_CURLY, L_BRACK,
+      case TRUE, FALSE, INT_LIKE, DOUBLE_LIKE, CHAR, STRING, LOOP, MATCH, L_PAREN, L_CURLY, L_BRACK,
            MINUS, BANG, IF -> true;
       default -> false;
     };
@@ -617,7 +655,7 @@ public class SasquachParser {
 
     var mark = p.open();
     return switch (p.peek()) {
-      case TRUE, FALSE, INT_LIKE, DOUBLE_LIKE, STRING -> {
+      case TRUE, FALSE, INT_LIKE, DOUBLE_LIKE, CHAR, STRING -> {
         p.advance();
         yield p.close(mark, TreeKind.EXPR_LITERAL);
       }
@@ -711,7 +749,7 @@ public class SasquachParser {
       }
       case TYPE, TYPEALIAS -> {
         p.advance();
-        p.expect(NAME);
+        p.expect(TYPE_NAME);
         if (p.at(L_BRACK)) {
           typeParamList();
         }
@@ -723,7 +761,7 @@ public class SasquachParser {
         }
       }
       // Member definition
-      case NAME -> {
+      case VALUE_NAME -> {
         p.advance();
         p.expect(EQ);
         expr();

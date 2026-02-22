@@ -51,6 +51,8 @@ public abstract class BaseTest {
 
   private Class<?> compile(Source source, int options)
       throws ClassNotFoundException, CompilationException {
+    // Create fresh classloader to avoid duplicate class definition errors
+    cl = new SasquachClassloader();
 
     BytecodeResult bytecode;
     Set<Option> compilerOptions = hasOpt(options, INCLUDE_STD) ? Set.of() : Set.of(Option.NO_STD);

@@ -118,18 +118,33 @@ Iterator {
 
   flatMap = [A, B](iter: T[A], fn: (item: A) -> T[B]): T[B] -> {
     let nestedIterRef = Ref.new(Option.None)
-    new(() -> {
-      // Option.T[T[B]]
-      Ref.get(nestedIterRef)
-        |> Option.orElse(() ->
-          next(iter) |> Option.map((item) -> {
-            let newNestedIter = fn(item)
-            Ref.set(nestedIterRef, Option.Some(newNestedIter))
-            newNestedIter
-          })
-        )
-        |> Option.flatMap((nestedIter) -> next(nestedIter))
-    })
+    new(() ->
+      loop () -> {
+        // Try to get/create a nested iterator
+        let maybeNested = Ref.get(nestedIterRef)
+          |> Option.orElse(() ->
+            next(iter) |> Option.map((item) -> {
+              let newNestedIter = fn(item)
+              Ref.set(nestedIterRef, Option.Some(newNestedIter))
+              newNestedIter
+            })
+          )
+
+        maybeNested
+          |> Option.map(next)
+        match maybeNested {
+          Option.Some(nestedIter) -> match next(nestedIter) {
+            Option.Some(item) -> Option.Some(item),
+            Option.None -> {
+              // Nested iterator exhausted, clear it and try next outer element
+              Ref.set(nestedIterRef, Option.None)
+              recur()
+            },
+          },
+          Option.None -> Option.None,
+        }
+      }
+    )
   },
 
 // I think when looking up name defs the tuple is not getting recursed into

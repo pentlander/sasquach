@@ -30,13 +30,92 @@ public class StdlibTest extends BaseTest {
       var clazz = compile("""
         Main {
           use std/Int,
-        
+
           main = (): Boolean -> Int.equals(3, %s)
         }
         """.formatted(i));
 
       boolean isEqual = invokeMain(clazz);
       assertThat(isEqual).isEqualTo(expected);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"123, 123", "-456, -456", "0, 0"})
+    void testParse(String str, int expected) throws Exception {
+      var clazz = compile("""
+        Main {
+          use std/Int,
+
+          main = (): Int -> Int.parse("%s")
+        }
+        """.formatted(str));
+
+      int result = invokeMain(clazz);
+      assertThat(result).isEqualTo(expected);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"42, 42", "-123, -123", "0, 0"})
+    void testToString(int i, String expected) throws Exception {
+      // For negative numbers, we need to use a variable to avoid syntax issues
+      String code;
+      if (i < 0) {
+        code = """
+          Main {
+            use std/Int,
+            use std/String,
+
+            main = (): Boolean -> {
+              let num = 0 - %d
+              String.equals(Int.toString(num), "%s")
+            }
+          }
+          """.formatted(-i, expected);
+      } else {
+        code = """
+          Main {
+            use std/Int,
+            use std/String,
+
+            main = (): Boolean -> String.equals(Int.toString(%d), "%s")
+          }
+          """.formatted(i, expected);
+      }
+
+      var clazz = compile(code);
+      boolean result = invokeMain(clazz);
+      assertThat(result).isTrue();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"42, 42", "-123, 123", "0, 0"})
+    void testAbs(int i, int expected) throws Exception {
+      // For negative numbers, we need to use a variable to avoid syntax issues
+      String code;
+      if (i < 0) {
+        code = """
+          Main {
+            use std/Int,
+
+            main = (): Int -> {
+              let num = 0 - %d
+              Int.abs(num)
+            }
+          }
+          """.formatted(-i);
+      } else {
+        code = """
+          Main {
+            use std/Int,
+
+            main = (): Int -> Int.abs(%d)
+          }
+          """.formatted(i);
+      }
+
+      var clazz = compile(code);
+      int result = invokeMain(clazz);
+      assertThat(result).isEqualTo(expected);
     }
   }
 
@@ -48,13 +127,75 @@ public class StdlibTest extends BaseTest {
       var clazz = compile("""
         Main {
           use std/String,
-        
+
           main = (): Boolean -> String.equals("foo", "%s")
         }
         """.formatted(str));
 
         boolean isEqual = invokeMain(clazz);
         assertThat(isEqual).isEqualTo(expected);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"hello, 5", "a, 1", "'', 0"})
+    void testLength(String str, int expected) throws Exception {
+      var clazz = compile("""
+        Main {
+          use std/String,
+
+          main = (): Int -> String.length("%s")
+        }
+        """.formatted(str));
+
+        int length = invokeMain(clazz);
+        assertThat(length).isEqualTo(expected);
+    }
+
+    @Test
+    void testConcat() throws Exception {
+      var clazz = compile("""
+        Main {
+          use std/String,
+
+          main = (): String -> String.concat("hello", " world")
+        }
+        """);
+
+        String result = invokeMain(clazz);
+        assertThat(result).isEqualTo("hello world");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"hello world, world, true", "hello world, xyz, false", "hello world, '', true"})
+    void testContains(String str, String substr, boolean expected) throws Exception {
+      var clazz = compile("""
+        Main {
+          use std/String,
+
+          main = (): Boolean -> String.contains("%s", "%s")
+        }
+        """.formatted(str, substr));
+
+        boolean result = invokeMain(clazz);
+        assertThat(result).isEqualTo(expected);
+    }
+
+    @Test
+    void testSplit() throws Exception {
+      var clazz = compile("""
+        Main {
+          use std/String,
+          use std/List,
+
+          main = (): Int -> {
+            let parts = String.split("a,b,c", ",")
+            List.size(parts)
+          }
+        }
+        """);
+
+        int size = invokeMain(clazz);
+        assertThat(size).isEqualTo(3);
     }
   }
 
@@ -68,7 +209,7 @@ public class StdlibTest extends BaseTest {
           use std/String,
           use std/Char,
           use std/Option,
-        
+
           main = (): Int -> {
             "test"
               |> String.iter()
@@ -85,6 +226,112 @@ public class StdlibTest extends BaseTest {
       int value = invokeMain(clazz);
       assertThat(value).isEqualTo(1);
     }
+
+    @Test
+    void reduce() throws Exception {
+      var clazz = compile("""
+        Main {
+          use std/Iterator,
+          use std/String,
+          use std/Char,
+          use std/Int,
+
+          main = (): Int -> {
+            "12345"
+              |> String.iter()
+              |> Iterator.map((ch) -> Int.parse(Char.toString(ch)))
+              |> Iterator.reduce(0, (sum, num) -> sum + num)
+          }
+        }
+        """);
+
+      int sum = invokeMain(clazz);
+      assertThat(sum).isEqualTo(15); // 1+2+3+4+5 = 15
+    }
+
+    @Test
+    void filter() throws Exception {
+      var clazz = compile("""
+        Main {
+          use std/Iterator,
+          use std/String,
+          use std/List,
+
+          main = (): Int -> {
+            let filtered = "abcde"
+              |> String.iter()
+              |> Iterator.filter((ch) -> ch == 'a' || ch == 'c' || ch == 'e')
+              |> Iterator.reduce(0, (count, _) -> count + 1)
+
+            filtered
+          }
+        }
+        """);
+
+      int count = invokeMain(clazz);
+      assertThat(count).isEqualTo(3); // 'a', 'c', 'e'
+    }
+
+    @Test
+    void flatMap() throws Exception {
+      var clazz = compile("""
+        Main {
+          use std/Iterator,
+          use std/String,
+          use std/Option,
+          use std/Ref,
+
+          // Create a single-element iterator for 'x' chars, empty for others
+          onceIfX = (ch: Char): Iterator.T[Char] -> {
+            let doneRef = Ref.new(false)
+            Iterator.new(() -> {
+              if (Ref.get(doneRef)) {
+                Option.None
+              } else {
+                Ref.set(doneRef, true)
+                if (ch == 'x') {
+                  Option.Some(ch)
+                } else {
+                  Option.None
+                }
+              }
+            })
+          },
+
+          main = (): Int -> {
+            let count = "axbxc"
+              |> String.iter()
+              |> Iterator.flatMap((c) -> onceIfX(c))
+              |> Iterator.reduce(0, (count, _) -> count + 1)
+
+            count
+          }
+        }
+        """);
+
+      int count = invokeMain(clazz);
+      assertThat(count).isEqualTo(2); // 'x' appears twice
+    }
+
+    @Test
+    void empty() throws Exception {
+      var clazz = compile("""
+        Main {
+          use std/Iterator,
+          use std/Option,
+
+          main = (): Boolean -> {
+            let iter: Iterator.T[Int] = Iterator.empty()
+            let result = Iterator.next(iter)
+            let isEmpty = Option.isSome(result) == false
+            isEmpty
+          }
+        }
+        """);
+
+      boolean isEmpty = invokeMain(clazz);
+      assertThat(isEmpty).isTrue();
+    }
   }
 
   @Nested
@@ -96,13 +343,13 @@ public class StdlibTest extends BaseTest {
           use std/Hash,
           use std/Map,
           use std/Option,
-        
+
           main = (): Int -> {
             let hash = Hash.new((value) -> 0)
             let map = Map.new(hash)
-            
+
             let mapWithKey = map |> Map.assoc("foo", 1)
-            
+
             mapWithKey
               |> Map.get("foo")
               |> Option.unwrap()
@@ -121,16 +368,16 @@ public class StdlibTest extends BaseTest {
           use std/Hash,
           use std/Map,
           use std/Option,
-          
+
           type User = { id: Int, name: String },
-        
+
           main = (): Int -> {
             let hash = Hash.new((user: User) -> user.id)
             let map = Map.new(hash)
-            
+
             let user = User { id = 1, name = "Bob", }
             let mapWithKey = Map.assoc(map, user, 10)
-            
+
             let userCopy = User { id = 1, name = "Bob", }
             mapWithKey
               |> Map.get(userCopy)
@@ -141,6 +388,670 @@ public class StdlibTest extends BaseTest {
 
       int value = invokeMain(clazz);
       assertThat(value).isEqualTo(10);
+    }
+
+    @Test
+    void dissoc() throws Exception {
+      var clazz = compileDebug("""
+        Main {
+          use std/Hash,
+          use std/Map,
+          use std/Option,
+
+          main = (): Boolean -> {
+            let hash = Hash.new((value) -> 0)
+            let map = Map.new(hash)
+
+            let mapWithKey = map |> Map.assoc("foo", 1)
+            let mapWithoutKey = mapWithKey |> Map.dissoc("foo")
+
+            let result = mapWithoutKey |> Map.get("foo")
+            Option.isSome(result) == false
+          }
+        }
+        """);
+
+      boolean result = invokeMain(clazz);
+      assertThat(result).isTrue();
+    }
+
+    @Test
+    void size() throws Exception {
+      var clazz = compileDebug("""
+        Main {
+          use std/Hash,
+          use std/Map,
+
+          main = (): Int -> {
+            let hash = Hash.new((value) -> 0)
+            let map = Map.new(hash)
+
+            let map1 = map |> Map.assoc("a", 1)
+            let map2 = map1 |> Map.assoc("b", 2)
+            let map3 = map2 |> Map.assoc("c", 3)
+
+            Map.size(map3)
+          }
+        }
+        """);
+
+      int size = invokeMain(clazz);
+      assertThat(size).isEqualTo(3);
+    }
+
+    @Test
+    void getOr() throws Exception {
+      var clazz = compileDebug("""
+        Main {
+          use std/Hash,
+          use std/Map,
+
+          main = (): Int -> {
+            let hash = Hash.new((value) -> 0)
+            let map = Map.new(hash)
+
+            let mapWithKey = Map.assoc(map, "foo", 42)
+
+            // Test existing key
+            let existingValue = Map.getOr(mapWithKey, "foo", 99)
+
+            // Verify existing key value
+            existingValue
+          }
+        }
+        """);
+
+      int existingValue = invokeMain(clazz);
+      assertThat(existingValue).isEqualTo(42);
+
+      var clazz2 = compileDebug("""
+        Main {
+          use std/Hash,
+          use std/Map,
+
+          main = (): Int -> {
+            let hash = Hash.new((value) -> 0)
+            let map = Map.new(hash)
+
+            let mapWithKey = Map.assoc(map, "foo", 42)
+
+            // Test missing key
+            let defaultValue = Map.getOr(mapWithKey, "bar", 99)
+
+            // Verify default value
+            defaultValue
+          }
+        }
+        """);
+
+      int defaultValue = invokeMain(clazz2);
+      assertThat(defaultValue).isEqualTo(99);
+    }
+
+    @Test
+    void update() throws Exception {
+      var clazz = compileDebug("""
+        Main {
+          use std/Hash,
+          use std/Map,
+          use std/Option,
+
+          main = (): Int -> {
+            let hash = Hash.new((value) -> 0)
+            let map = Map.new(hash)
+
+            let mapWithKey = map |> Map.assoc("counter", 5)
+            let mapWithUpdatedKey = mapWithKey |> Map.update("counter", (value) ->
+              if (Option.isSome(value)) {
+                Option.unwrap(value) * 2
+              } else {
+                0
+              }
+            )
+
+            mapWithUpdatedKey
+              |> Map.get("counter")
+              |> Option.unwrap()
+          }
+        }
+        """);
+
+      int value = invokeMain(clazz);
+      assertThat(value).isEqualTo(10); // 5 * 2
+    }
+  }
+
+  @Nested
+  class OptionTest extends BaseTest {
+    @Test
+    void someAndUnwrap() throws Exception {
+      var clazz = compile("""
+        Main {
+          use std/Option,
+
+          main = (): Int -> {
+            let opt = Option.some(42)
+            Option.unwrap(opt)
+          }
+        }
+        """);
+
+      int value = invokeMain(clazz);
+      assertThat(value).isEqualTo(42);
+    }
+
+    @Test
+    void noneAndIsSome() throws Exception {
+      var clazz = compile("""
+        Main {
+          use std/Option,
+
+          main = (): Boolean -> {
+            let opt: Option.T[Int] = Option.none()
+            !Option.isSome(opt)
+          }
+        }
+        """);
+
+      boolean result = invokeMain(clazz);
+      assertThat(result).isTrue();
+    }
+
+    @Test
+    void unwrapOr() throws Exception {
+      var clazz = compile("""
+        Main {
+          use std/Option,
+
+          main = (): Int -> {
+            let some = Option.some(42)
+
+            // Test unwrapOr on Some
+            let someValue = Option.unwrapOr(some, 99)
+
+            // Test unwrapOr on None
+            let noneValue = Option.unwrapOr(Option.None, 99)
+
+            // Return both values to verify
+            someValue * 1000 + noneValue
+          }
+        }
+        """);
+
+      int result = invokeMain(clazz);
+      assertThat(result).isEqualTo(42099); // 42 * 1000 + 99
+    }
+
+    @Test
+    void map() throws Exception {
+      var clazz = compile("""
+        Main {
+          use std/Option,
+
+          main = (): Int -> {
+            let some = Option.some(21)
+
+            // Map Some value
+            let mappedSome = Option.map(some, (n) -> n * 2)
+            let someResult = Option.unwrap(mappedSome)
+
+            // Map None value
+            let none: Option.T[Int] = Option.None
+            let mappedNone = Option.map(none, (n) -> n * 2)
+            let isNoneResult = !Option.isSome(mappedNone)
+
+            // Return result
+            if (isNoneResult) {
+              someResult
+            } else {
+              0
+            }
+          }
+        }
+        """);
+
+      int result = invokeMain(clazz);
+      assertThat(result).isEqualTo(42); // 21 * 2 * 1
+    }
+
+    @Test
+    void flatMap() throws Exception {
+      var clazz = compile("""
+        Main {
+          use std/Option,
+
+          main = (): Int -> {
+            // Define isEven function inside main
+            let isEven = (n: Int): Boolean -> {
+              let half = n / 2
+              let doubled = half * 2
+              doubled == n
+            }
+
+            // Define half function inside main
+            let half = (n: Int): Option.T[Int] -> {
+              if (isEven(n)) {
+                Option.some(n / 2)
+              } else {
+                Option.None
+              }
+            }
+
+            // Test flatMap with Some result
+            let evenOpt = Option.some(84)
+            let halfEven = Option.flatMap(evenOpt, half)
+            let evenResult = Option.unwrap(halfEven)
+
+            // Test flatMap with None result
+            let oddOpt = Option.some(43)
+            let halfOdd = Option.flatMap(oddOpt, half)
+            let isSomeOdd = Option.isSome(halfOdd)
+            let oddIsNone = isSomeOdd == false
+
+            // Test flatMap with None input
+            let noneOpt = Option.none()
+            let noneResult = Option.flatMap(noneOpt, half)
+            let isSomeNone = Option.isSome(noneResult)
+            let noneIsNone = isSomeNone == false
+
+            // Return result
+            if (oddIsNone && noneIsNone) {
+              evenResult
+            } else {
+              0
+            }
+          }
+        }
+        """);
+
+      int result = invokeMain(clazz);
+      assertThat(result).isEqualTo(42); // 84 / 2 * 1
+    }
+
+    @Test
+    void filter() throws Exception {
+      var clazz = compile("""
+        Main {
+          use std/Option,
+
+          main = (): Boolean -> {
+            let opt = Option.some(42)
+
+            // Filter that passes
+            let filtered1 = Option.filter(opt, (n) -> n > 40)
+            let result1 = Option.isSome(filtered1)
+
+            // Filter that fails
+            let filtered2 = Option.filter(opt, (n) -> n < 40)
+            let isSome2 = Option.isSome(filtered2)
+            let result2 = isSome2 == false
+
+            // Filter on None
+            let none: Option.T[Int] = Option.none()
+            let filtered3 = Option.filter(none, (n) -> true)
+            let isSome3 = Option.isSome(filtered3)
+            let result3 = isSome3 == false
+
+            // Combine results
+            let r1And2 = result1 && result2
+            let allResults = r1And2 && result3
+            allResults
+          }
+        }
+        """);
+
+      boolean result = invokeMain(clazz);
+      assertThat(result).isTrue();
+    }
+  }
+
+  @Nested
+  class ListTest extends BaseTest {
+    @Test
+    void newAndSize() throws Exception {
+      var clazz = compile("""
+        Main {
+          use std/List,
+
+          main = (): Int -> {
+            let list: List.T[Int] = List.new()
+            List.size(list)
+          }
+        }
+        """);
+
+      int size = invokeMain(clazz);
+      assertThat(size).isEqualTo(0);
+    }
+
+    @Test
+    void conjAndGet() throws Exception {
+      var clazz = compile("""
+        Main {
+          use std/List,
+
+          main = (): Int -> {
+            let list = List.new()
+            let list1 = List.conj(list, 10)
+            let list2 = List.conj(list1, 20)
+            let list3 = List.conj(list2, 30)
+
+            // Get elements and verify
+            let first = List.get(list3, 0)
+            let second = List.get(list3, 1)
+            let third = List.get(list3, 2)
+
+            first + second + third
+          }
+        }
+        """);
+
+      int sum = invokeMain(clazz);
+      assertThat(sum).isEqualTo(60); // 10 + 20 + 30
+    }
+
+    @Test
+    void map() throws Exception {
+      var clazz = compile("""
+        Main {
+          use std/List,
+
+          main = (): Int -> {
+            let list = List.new()
+            let list1 = List.conj(list, 1)
+            let list2 = List.conj(list1, 2)
+            let list3 = List.conj(list2, 3)
+
+            // Map elements
+            let mapped = List.map(list3, (n) -> n * 10)
+
+            // Get elements and verify
+            let first = List.get(mapped, 0)
+            let second = List.get(mapped, 1)
+            let third = List.get(mapped, 2)
+
+            first + second + third
+          }
+        }
+        """);
+
+      int sum = invokeMain(clazz);
+      assertThat(sum).isEqualTo(60); // 10 + 20 + 30
+    }
+
+    @Test
+    void filter() throws Exception {
+      var clazz = compile("""
+        Main {
+          use std/List,
+
+          main = (): Int -> {
+            // Define isEven function inside main
+            let isEven = (n: Int): Boolean -> {
+              let half = n / 2
+              let doubled = half * 2
+              doubled == n
+            }
+
+            let list = List.new()
+            let list1 = List.conj(list, 1)
+            let list2 = List.conj(list1, 2)
+            let list3 = List.conj(list2, 3)
+            let list4 = List.conj(list3, 4)
+            let list5 = List.conj(list4, 5)
+
+            // Filter even numbers
+            let filtered = List.filter(list5, isEven)
+
+            // Get size and elements
+            let size = List.size(filtered)
+            let first = List.get(filtered, 0)
+            let second = List.get(filtered, 1)
+
+            // Return result as a single number
+            let result = 0
+            let result1 = result + size * 100
+            let result2 = result1 + first * 10
+            let result3 = result2 + second
+            result3
+          }
+        }
+        """);
+
+      int result = invokeMain(clazz);
+      assertThat(result).isEqualTo(224); // 2 * 100 + 2 * 10 + 4
+    }
+
+    @Test
+    void reduce() throws Exception {
+      var clazz = compile("""
+        Main {
+          use std/List,
+
+          main = (): Int -> {
+            let list = List.new()
+            let list1 = List.conj(list, 1)
+            let list2 = List.conj(list1, 2)
+            let list3 = List.conj(list2, 3)
+            let list4 = List.conj(list3, 4)
+            let list5 = List.conj(list4, 5)
+
+            // Reduce to sum
+            List.reduce(list5, 0, (acc, n) -> acc + n)
+          }
+        }
+        """);
+
+      int sum = invokeMain(clazz);
+      assertThat(sum).isEqualTo(15); // 1 + 2 + 3 + 4 + 5
+    }
+  }
+
+  @Nested
+  class ResultTest extends BaseTest {
+    @Test
+    void okAndIsOk() throws Exception {
+      var clazz = compile("""
+        Main {
+          use std/Result,
+
+          main = (): Boolean -> {
+            let result: Result.T[Int, String] = Result.ok(42)
+            Result.isOk(result)
+          }
+        }
+        """);
+
+      boolean isOk = invokeMain(clazz);
+      assertThat(isOk).isTrue();
+    }
+
+    @Test
+    void errAndIsOk() throws Exception {
+      var clazz = compile("""
+        Main {
+          use std/Result,
+
+          main = (): Boolean -> {
+            let err: Result.T[Int, String] = Result.err("error")
+            !Result.isOk(err)
+          }
+        }
+        """);
+
+      boolean isNotOk = invokeMain(clazz);
+      assertThat(isNotOk).isTrue();
+    }
+
+    @Test
+    void getOrElse() throws Exception {
+      var clazz = compile("""
+        Main {
+          use std/Result,
+
+          main = (): Int -> {
+            let ok: Result.T[Int, String] = Result.ok(42)
+            let err: Result.T[Int, String] = Result.err("error")
+
+            // Test getOrElse on Ok
+            let okValue = Result.getOrElse(ok, () -> 99)
+
+            // Test getOrElse on Err
+            let errValue = Result.getOrElse(err, () -> 99)
+
+            // Return both values to verify
+            okValue * 1000 + errValue
+          }
+        }
+        """);
+
+      int result = invokeMain(clazz);
+      assertThat(result).isEqualTo(42099); // 42 * 1000 + 99
+    }
+
+    @Test
+    void map() throws Exception {
+      var clazz = compile("""
+        Main {
+          use std/Result,
+
+          main = (): Int -> {
+            let ok: Result.T[Int, String] = Result.ok(21)
+            let err: Result.T[Int, String] = Result.err("error")
+
+            // Map Ok value
+            let mappedOk = Result.map(ok, (n) -> n * 2)
+            let okResult = Result.getOrElse(mappedOk, () -> 0)
+
+            // Map Err value
+            let mappedErr = Result.map(err, (n) -> n * 2)
+            let errIsErr = !Result.isOk(mappedErr)
+
+            // Return result
+            if (errIsErr) {
+              okResult
+            } else {
+              0
+            }
+          }
+        }
+        """);
+
+      int result = invokeMain(clazz);
+      assertThat(result).isEqualTo(42); // 21 * 2 * 1
+    }
+
+    @Test
+    void mapErr() throws Exception {
+      var clazz = compile("""
+        Main {
+          use std/Result,
+          use std/String,
+
+          main = (): Boolean -> {
+            let ok: Result.T[Int, String] = Result.Ok(42)
+            let err: Result.T[Int, String] = Result.Err("error")
+
+            // MapErr on Ok value
+            let mappedOkErr = Result.mapErr(ok, (e) -> String.concat(e, "!"))
+            let okIsOk = Result.isOk(mappedOkErr)
+
+            // MapErr on Err value
+            let mappedErrErr = Result.mapErr(err, (e) -> String.concat(e, "!"))
+            let errIsErr = !Result.isOk(mappedErrErr)
+
+            okIsOk && errIsErr
+          }
+        }
+        """);
+
+      boolean result = invokeMain(clazz);
+      assertThat(result).isTrue();
+    }
+
+    @Test
+    void flatMap() throws Exception {
+      var clazz = compile("""
+        Main {
+          use std/Result,
+
+          main = (): Int -> {
+            // Define isEven function inside main
+            let isEven = (n: Int): Boolean -> {
+              let half = n / 2
+              let doubled = half * 2
+              doubled == n
+            }
+
+            // Define half function inside main
+            let half = (n: Int): Result.T[Int, String] -> {
+              if (isEven(n)) {
+                Result.Ok(n / 2)
+              } else {
+                let errorMsg = "odd"
+                Result.Err(errorMsg)
+              }
+            }
+
+            // Test flatMap with Ok result
+            let evenResult: Result.T[Int, String] = Result.Ok(84)
+            let halfEven = Result.flatMap(evenResult, half)
+            let evenValue = Result.getOrElse(halfEven, () -> 0)
+
+            // Test flatMap with Err result from function
+            let oddResult: Result.T[Int, String] = Result.Ok(43)
+            let halfOdd = Result.flatMap(oddResult, half)
+            let isOkOdd = Result.isOk(halfOdd)
+            let oddIsErr = isOkOdd == false
+
+            // Test flatMap with Err input
+            let errMsg = "error"
+            let errResult: Result.T[Int, String] = Result.Err(errMsg)
+            let errFlatMap = Result.flatMap(errResult, half)
+            let isOkErr = Result.isOk(errFlatMap)
+            let errIsErr = isOkErr == false
+
+            // Return result
+            if (oddIsErr && errIsErr) {
+              evenValue
+            } else {
+              0
+            }
+          }
+        }
+        """);
+
+      int result = invokeMain(clazz);
+      assertThat(result).isEqualTo(42); // 84 / 2 * 1
+    }
+
+    @Test
+    void toOption() throws Exception {
+      var clazz = compile("""
+        Main {
+          use std/Result,
+          use std/Option,
+
+          main = (): Boolean -> {
+            let ok: Result.T[Int, String] = Result.Ok(42)
+            let err: Result.T[Int, String] = Result.Err("error")
+
+            // Convert Ok to Option
+            let okOption = Result.toOption(ok)
+            let okIsSome = Option.isSome(okOption)
+            let okValue = Option.unwrapOr(okOption, 0)
+
+            // Convert Err to Option
+            let errOption = Result.toOption(err)
+            let errIsNone = !Option.isSome(errOption)
+
+            okIsSome && errIsNone && okValue == 42
+          }
+        }
+        """);
+
+      boolean result = invokeMain(clazz);
+      assertThat(result).isTrue();
     }
   }
 }
