@@ -61,14 +61,6 @@ public record FunctionType(List<Param> parameters,
   }
 
   @Override
-  public boolean isAssignableFrom(Type other) {
-    if (other instanceof FunctionType funcType) {
-      return reifyTypes(funcType).isPresent();
-    }
-    return false;
-  }
-
-  @Override
   public String toPrettyString() {
     var typeParams = !typeParameters.isEmpty() ? typeParameters.stream()
         .map(TypeParameter::name)
@@ -77,26 +69,6 @@ public record FunctionType(List<Param> parameters,
     return typeParams + parameterTypes().stream()
         .map(Type::toPrettyString)
         .collect(joining(", ", "(", ")")) + " -> " + returnType.toPrettyString();
-  }
-
-  private Optional<Map<NamedType, Type>> reifyTypes(FunctionType other) {
-    var paramTypes = new HashMap<NamedType, Type>();
-    var paramCount = parameterTypes().size();
-    if (paramCount != other.parameterTypes().size()) {
-      return Optional.empty();
-    }
-
-    for (int i = 0; i < paramCount; i++) {
-      var paramType = parameterTypes().get(i);
-      var otherParamType = other.parameterTypes().get(i);
-      if (paramType instanceof NamedType namedType) {
-        paramType = paramTypes.computeIfAbsent(namedType, _ -> otherParamType);
-      }
-      if (!paramType.isAssignableFrom(otherParamType)) {
-        return Optional.empty();
-      }
-    }
-    return Optional.of(paramTypes);
   }
 
   @Override

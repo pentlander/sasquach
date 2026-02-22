@@ -813,7 +813,7 @@ public class MemberScopedTypeResolver {
         paramType = params.get(i);
       }
 
-      if (!paramType.isAssignableFrom(args.get(i))) {
+      if (!Types.isAssignable(paramType, args.get(i))) {
         return false;
       }
     }

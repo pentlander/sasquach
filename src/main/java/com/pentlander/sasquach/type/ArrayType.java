@@ -23,8 +23,4 @@ public record ArrayType(Type elementType) implements Type, TypeNester {
     return classDesc().descriptorString();
   }
 
-  @Override
-  public boolean isAssignableFrom(Type other) {
-    return other instanceof ArrayType otherType && elementType.isAssignableFrom(otherType.elementType());
-  }
 }

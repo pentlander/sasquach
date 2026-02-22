@@ -24,13 +24,6 @@ public sealed interface Type permits ArrayType, BuiltinType, ClassType, ForeignF
   ClassDesc classDesc();
 
   /**
-   * Determines if this type is assignable from the other type.
-   */
-  default boolean isAssignableFrom(Type other) {
-    return this.equals(other);
-  }
-
-  /**
    * Returns a prettified string that matches the type in source code.
    */
   default String toPrettyString() {

@@ -17,11 +17,6 @@ public record ResolvedLocalNamedType(String name, List<Type> typeArgs, Type type
   }
 
   @Override
-  public boolean isAssignableFrom(Type other) {
-    return type.isAssignableFrom(other);
-  }
-
-  @Override
   public ClassDesc classDesc() {
     return type.classDesc();
   }

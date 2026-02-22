@@ -29,21 +29,6 @@ public record SumType(QualifiedTypeName qualifiedTypeName,
   }
 
   @Override
-  public boolean isAssignableFrom(Type other) {
-    if (other instanceof SumType sumType) {
-      for (int i = 0; i < types.size(); i++) {
-        var type = types.get(i);
-        var otherType = sumType.types.get(i);
-        if (!type.isAssignableFrom(otherType)) {
-          return false;
-        }
-      }
-      return true;
-    }
-    return types.stream().anyMatch(type -> type.isAssignableFrom(other));
-  }
-
-  @Override
   public String toPrettyString() {
     return typeWithParamsToString(qualifiedTypeName().toPrettyString(), typeParameters);
   }

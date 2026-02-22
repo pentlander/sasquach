@@ -105,7 +105,7 @@ public class TypeUnifier {
 
     // Only leaf types (BuiltinType, etc.) reach here
     var resolvedDestType = resolve(destType);
-    if (!sourceType.isAssignableFrom(resolvedDestType)) {
+    if (!Types.isAssignable(sourceType, resolvedDestType)) {
       throw new UnificationException(destType, sourceType);
     }
   }
@@ -119,7 +119,7 @@ public class TypeUnifier {
   private void unify(TypeNester destType, Type sourceType) {
     switch (destType) {
       case UniversalType universalType when sourceType instanceof UniversalType -> {
-        if (!universalType.isAssignableFrom(sourceType)) {
+        if (!Types.isAssignable(universalType, sourceType)) {
           throw new UnificationException(destType, sourceType);
         }
       }
@@ -178,13 +178,13 @@ public class TypeUnifier {
       case SumType destSumType when sourceType instanceof SingletonType sourceSingletonType ->
           destSumType.types()
               .stream()
-              .filter(t -> t.isAssignableFrom(sourceSingletonType))
+              .filter(t -> Types.isAssignable(t, sourceSingletonType))
               .findFirst()
               .orElseThrow(() -> new UnificationException(destType, sourceType));
       case StructType destStructType when sourceType instanceof SumType sourceSumType -> {
         var matchingVariant = sourceSumType.types()
             .stream()
-            .filter(t -> t.isAssignableFrom(destStructType))
+            .filter(t -> Types.isAssignable(t, destStructType))
             .findFirst()
             .orElseThrow(() -> new UnificationException(destType, sourceType));
         unify(destStructType, matchingVariant);
@@ -192,7 +192,7 @@ public class TypeUnifier {
       case SumType destSumType when sourceType instanceof StructType sourceStructType -> {
         var matchingVariant = destSumType.types()
             .stream()
-            .filter(t -> t.isAssignableFrom(sourceStructType))
+            .filter(t -> Types.isAssignable(t, sourceStructType))
             .findFirst()
             .orElseThrow(() -> new UnificationException(destType, sourceType));
         unify(matchingVariant, sourceStructType);
@@ -207,7 +207,7 @@ public class TypeUnifier {
         }
       }
       case ClassType destClassType when sourceType instanceof BuiltinType -> {
-        if (!destClassType.isAssignableFrom(sourceType)) {
+        if (!Types.isAssignable(destClassType, sourceType)) {
           throw new UnificationException(destType, sourceType);
         }
       }

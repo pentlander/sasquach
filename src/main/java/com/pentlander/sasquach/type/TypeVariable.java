@@ -61,7 +61,7 @@ public final class TypeVariable implements Type, TypeNester {
       // the struct fields is an already resolved type var and the other is an unresolved type var,
       // isAssignable returns false because it asks `int.isAssignableFrom(typeVar)` and the int
       // assignability doesn't know about type vars
-    } else if (inner.type != null && !inner.type.isAssignableFrom(type)) {
+    } else if (inner.type != null && !Types.isAssignable(inner.type, type)) {
       return false;
       // If the other type is also a type variable, the inner of the other needs to be used so that
       // when the other type variable is resolved to a concrete type, this type variable is also
@@ -89,11 +89,6 @@ public final class TypeVariable implements Type, TypeNester {
   @Override
   public String internalName() {
     return requireNonNull(inner.type).internalName();
-  }
-
-  @Override
-  public boolean isAssignableFrom(Type other) {
-    return resolvedType().map(type -> type.isAssignableFrom(other)).orElse(true);
   }
 
   @Override

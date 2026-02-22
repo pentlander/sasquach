@@ -18,6 +18,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.pentlander.sasquach.type.Types;
 import com.pentlander.sasquach.PackageName;
 import com.pentlander.sasquach.Range;
 import com.pentlander.sasquach.ast.Argument;
@@ -392,7 +393,7 @@ class MemberScopedTypeResolverTest {
           name("bar"),
           BuiltinType.INT));
 
-      assertThat(paramType.isAssignableFrom(argType)).isFalse();
+      assertThat(Types.isAssignable(paramType, argType)).isFalse();
     }
 
     @Test
@@ -406,7 +407,7 @@ class MemberScopedTypeResolverTest {
       var paramType = unnamed(seqMap(name("foo"), BuiltinType.STRING, name("bar"), BuiltinType.INT),
           RowModifier.unnamedRow());
 
-      assertThat(paramType.isAssignableFrom(argType)).isTrue();
+      assertThat(Types.isAssignable(paramType, argType)).isTrue();
     }
   }
 

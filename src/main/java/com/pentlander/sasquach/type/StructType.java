@@ -110,33 +110,6 @@ public record StructType(StructName name, List<TypeParameter> typeParameters,
   }
 
   @Override
-  public boolean isAssignableFrom(Type other) {
-    var structType = TypeUtils.asStructType(other);
-
-    if (structType.isPresent()) {
-      // For it to be assignable:
-      // 1. Both types need to be synthetic,
-      // 2. Both need to be named with the same name
-      // 3. One has a row and the other doesn't matter
-      if (!isRow() && (!isSynthetic() || !structType.get().isSynthetic()) && !name.equals(structType.get().name)) {
-        return false;
-      }
-
-      var otherFieldTypes = new HashMap<>(structType.get().memberTypes);
-      for (var entry : memberTypes.entrySet()) {
-        var name = entry.getKey();
-        var type = entry.getValue();
-        var otherType = otherFieldTypes.remove(name);
-        if (otherType == null || !type.isAssignableFrom(otherType)) {
-          return false;
-        }
-      }
-      return isRow() || otherFieldTypes.isEmpty();
-    }
-    return false;
-  }
-
-  @Override
   public String toPrettyString() {
     if (name instanceof SyntheticName) {
       var joiner = new StringJoiner(", ", "{ ", " }");
