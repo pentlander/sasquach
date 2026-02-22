@@ -97,10 +97,13 @@ public class TypeUnifier {
 
     if (destType instanceof TypeNester destParamType) {
       unify(destParamType, resolve(sourceType));
+      return;
     } else if (sourceType instanceof TypeNester sourceParamType) {
       unify(sourceParamType, resolve(destType));
+      return;
     }
 
+    // Only leaf types (BuiltinType, etc.) reach here
     var resolvedDestType = resolve(destType);
     if (!sourceType.isAssignableFrom(resolvedDestType)) {
       throw new UnificationException(destType, sourceType);
