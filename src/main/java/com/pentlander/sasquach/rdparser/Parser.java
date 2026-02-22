@@ -29,18 +29,9 @@ public class Parser {
 
   private final List<Token> tokens;
   private final Set<Integer> newlineTokenIndexes;
-  private boolean shouldBacktrack;
-  private int checkpointCurrent = 0;
-  private int checkpointEventsSize = 0;
-
-  Parser(List<Token> tokens, Set<Integer> newlineTokenIndexes, boolean shouldBacktrack) {
+  Parser(List<Token> tokens, Set<Integer> newlineTokenIndexes) {
     this.tokens = tokens;
     this.newlineTokenIndexes = newlineTokenIndexes;
-    this.shouldBacktrack = shouldBacktrack;
-  }
-
-  Parser(List<Token> tokens, Set<Integer> newlineTokenIndexes) {
-    this(tokens, newlineTokenIndexes, false);
   }
 
   public RangedErrorList errors() {
@@ -71,10 +62,6 @@ public class Parser {
 
   boolean isAtEnd() {
     return current == tokens.size();
-  }
-
-  boolean shouldBacktrack() {
-    return shouldBacktrack;
   }
 
   void advance() {
@@ -143,12 +130,8 @@ public class Parser {
 
     var tokenFound = current < tokens.size() ? tokens.get(current) : null;
     var msg = "expected '%s', but found: %s".formatted(tokenType, tokenFound);
-    if (shouldBacktrack) {
-      throw new BacktrackException(msg);
-    } else {
-      addError(tokenType.toString());
-      System.err.println(msg);
-    }
+    addError(tokenType.toString());
+    System.err.println(msg);
   }
 
   private void addError(String expected) {
@@ -175,23 +158,7 @@ public class Parser {
     advanceWithError(mark, error);
   }
 
-  void checkpoint() {
-    shouldBacktrack = true;
-    checkpointCurrent = current;
-    checkpointEventsSize = events.size();
-  }
 
-  void clearCheckpoint() {
-    shouldBacktrack = false;
-    checkpointCurrent = 0;
-    checkpointEventsSize = 0;
-  }
-
-  void restore() {
-    current = checkpointCurrent;
-    events.subList(checkpointEventsSize, events.size()).clear();
-    clearCheckpoint();
-  }
 
   Tree buildTree() {
     var tokensIter = tokens.iterator();
@@ -236,12 +203,6 @@ public class Parser {
     }
   }
 
-
-  static final class BacktrackException extends RuntimeException {
-    public BacktrackException(String message) {
-      super(message);
-    }
-  }
 
   enum TreeKind {
     ERROR_TREE, COMP_UNIT, QUALIFIED_NAME,

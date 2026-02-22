@@ -194,7 +194,7 @@ public class EndToEndTest extends BaseTest {
         Main {
           main = fn(): Int -> {
             let capture = 5
-            let adder = { addFive = fn(a: Int): Int -> a + capture, }
+            let adder = struct { addFive = fn(a: Int): Int -> a + capture, }
             adder.addFive(1)
           }
         }
@@ -208,7 +208,7 @@ public class EndToEndTest extends BaseTest {
   void higherOrderFunc_inStruct() throws Exception {
     var clazz = compile("""
         Main {
-          wrapFn = fn(f: fn(s: String) -> String): { f: fn(s: String) -> String } -> {
+          wrapFn = fn(f: fn(s: String) -> String): { f: fn(s: String) -> String } -> struct {
             f = f,
           },
           
@@ -472,8 +472,8 @@ public class EndToEndTest extends BaseTest {
     var clazz = compile("""
         Main {
           main = fn(): { other: String, bar: String, baz: String } -> {
-            let foo = { bar = "bar", baz = "baz" }
-            { other = "hello", bar = "override", ..foo }
+            let foo = struct { bar = "bar", baz = "baz" }
+            struct { other = "hello", bar = "override", ..foo }
           }
         }
         """);
@@ -490,7 +490,7 @@ public class EndToEndTest extends BaseTest {
         Main {
           type Foo[A] = { foo: A, .. },
           
-          newFoo = fn[A](foo: A): Foo[A] -> {
+          newFoo = fn[A](foo: A): Foo[A] -> struct {
             foo = foo
           },
           
@@ -510,11 +510,11 @@ public class EndToEndTest extends BaseTest {
     var clazz = compile("""
         Main {
           addOther = fn[R](barRow: { bar: String, ..R }): { bar: String, other: String, ..R } -> {
-            { other = "hello", ..barRow }
+            struct { other = "hello", ..barRow }
           },
           
           main = fn(): { bar: String, baz: String, other: String } -> {
-            let foo = { bar = "bar", baz = "baz" }
+            let foo = struct { bar = "bar", baz = "baz" }
             addOther(foo)
           }
         }
@@ -533,13 +533,13 @@ public class EndToEndTest extends BaseTest {
     var clazz = compile("""
         Main {
           combine = fn[R1, R2](struct1: { ..R1 }, struct2: { ..R2 }): { ..R1, ..R2 } -> {
-            { ..struct1, ..struct2 }
+            struct { ..struct1, ..struct2 }
           },
           
           main = fn(): { foo: String, bar: String } -> {
-            let foo = { foo = "foo" }
-            let bar = { bar = "bar", gg = "gg" }
-            let baz = { baz = "baz" }
+            let foo = struct { foo = "foo" }
+            let bar = struct { bar = "bar", gg = "gg" }
+            let baz = struct { baz = "baz" }
             combine(foo, baz)
             combine(foo, bar)
           }
@@ -685,7 +685,7 @@ public class EndToEndTest extends BaseTest {
             let iter = ArrayList#iterator(list)
             
             let n = iter |> Iterator#next() |> stringFn()
-            { value = n }
+            struct { value = n }
           },
         }
         """);
@@ -699,8 +699,8 @@ public class EndToEndTest extends BaseTest {
     var clazz = compile( """
         Main {
           map = fn[T, U](value: T, mapper: { map: fn(inp: T) -> U }): { value: U } ->
-              { value = mapper.map(value) },
-          main = fn(): { value: Int } -> map("foobar", { map = fn(inp: String): Int -> 10 })
+              struct { value = mapper.map(value) },
+          main = fn(): { value: Int } -> map("foobar", struct { map = fn(inp: String): Int -> 10 })
         }
         """);
     Object boxedInt = invokeName(clazz, "main");

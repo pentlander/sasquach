@@ -7,7 +7,6 @@ import com.pentlander.sasquach.Preconditions;
 import com.pentlander.sasquach.RangedErrorList;
 import com.pentlander.sasquach.Source;
 import com.pentlander.sasquach.ast.CompilationUnit;
-import com.pentlander.sasquach.rdparser.Parser.BacktrackException;
 import com.pentlander.sasquach.rdparser.Parser.Mark;
 import com.pentlander.sasquach.rdparser.Parser.MarkClosed;
 import com.pentlander.sasquach.rdparser.Parser.MarkOpened;
@@ -632,7 +631,7 @@ public class SasquachParser {
 
   private boolean atExprDelimitedStart() {
     return switch (p.peek()) {
-      case TRUE, FALSE, INT_LIKE, DOUBLE_LIKE, CHAR, STRING, FN, LOOP, RECUR, MATCH, L_PAREN, L_CURLY,
+      case TRUE, FALSE, INT_LIKE, DOUBLE_LIKE, CHAR, STRING, FN, STRUCT, LOOP, RECUR, MATCH, L_PAREN, L_CURLY,
            MINUS, BANG, IF -> true;
       default -> false;
     };
@@ -696,15 +695,13 @@ public class SasquachParser {
           yield p.close(mark, TreeKind.ERROR_TREE);
         }
       }
-      // Would need to alter this to check for an assignment without a let or print to fix anon
-      // structs
+      case STRUCT -> {
+        p.advance();
+        p.expect(L_CURLY);
+        yield struct(mark);
+      }
       case L_CURLY -> {
         p.advance();
-        var structMark = tryParse(() -> struct(mark));
-        if (structMark != null) {
-          yield structMark;
-        }
-
         while (!p.at(R_CURLY) && !p.isAtEnd()) {
           if (isBlockStatementStart()) {
             blockStatement();
@@ -763,11 +760,7 @@ public class SasquachParser {
       }
       default -> {
         if (!p.isAtEnd()) {
-          if (p.shouldBacktrack()) {
-            throw new BacktrackException("Unexpected token '%s'".formatted(p.peekToken()));
-          } else {
-            p.advanceWithError("unexpected token '%s'".formatted(p.peekToken()));
-          }
+          p.advanceWithError("unexpected token '%s'".formatted(p.peekToken()));
         }
       }
     }
@@ -797,17 +790,13 @@ public class SasquachParser {
     for (var type : tokenTypes) {
       if (p.at(type)) return;
     }
-    throwIllegalStateOrBacktrack("Expected to be at token type '%s', found: %s".formatted(
+    throwIllegalState("Expected to be at token type '%s', found: %s".formatted(
         Arrays.toString(
             tokenTypes), p.peekToken()));
   }
 
-  private void throwIllegalStateOrBacktrack(String msg) {
-    if (p.shouldBacktrack()) {
-      throw new BacktrackException(msg);
-    } else {
-      throw new IllegalStateException(msg);
-    }
+  private void throwIllegalState(String msg) {
+    throw new IllegalStateException(msg);
   }
 
   // Check that the method used to check if the starting token is valid matches the actual implementation
@@ -815,28 +804,4 @@ public class SasquachParser {
     Preconditions.checkState(startPred.get(), "Does not match " + checkName + " start");
   }
 
-  private boolean tryParse(Runnable parser) {
-    p.checkpoint();
-    try {
-      parser.run();
-      p.clearCheckpoint();
-      return true;
-    } catch (BacktrackException e) {
-      p.restore();
-      return false;
-    }
-  }
-
-  @Nullable
-  private MarkClosed tryParse(Supplier<MarkClosed> parser) {
-    p.checkpoint();
-    try {
-      var mark = parser.get();
-      p.clearCheckpoint();
-      return mark;
-    } catch (BacktrackException e) {
-      p.restore();
-      return null;
-    }
-  }
 }

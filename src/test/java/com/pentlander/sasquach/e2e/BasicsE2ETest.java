@@ -262,7 +262,7 @@ public class BasicsE2ETest extends BaseTest {
   void structLiteralFields() throws Exception {
     var clazz = compile( """
         Main {
-          main = fn(): { boolField: Boolean, intField: Int, strField: String, dblField: Double} -> {
+          main = fn(): { boolField: Boolean, intField: Int, strField: String, dblField: Double} -> struct {
             boolField = true,
             intField = 3,
             strField = "hi",
@@ -283,7 +283,7 @@ public class BasicsE2ETest extends BaseTest {
     var clazz = compile( """
         Main {
           main = fn(): String ->
-            { func = fn(): String -> "hi" }.func()
+            struct { func = fn(): String -> "hi" }.func()
         }
         """);
     String result = invokeMain(clazz);

@@ -49,7 +49,7 @@ class SasquachParserTest {
           typealias T[A] = { next: fn() -> Option.T[A], .. },
 
           // the expr is getting parsed as a block containing a compare instead of a struct init
-          new = fn[A](next: fn() -> Option.T[A]): T[A] -> { next = next },
+          new = fn[A](next: fn() -> Option.T[A]): T[A] -> struct { next = next },
 
           next = fn[A](iter: T[A]): Option.T[A] -> iter.next(),
 
@@ -195,7 +195,7 @@ class SasquachParserTest {
         Test {
           typealias Foo = { bar: Int, baz: String },
         
-          test = fn[A](str: String): Foo[A] -> { bar = 1, baz = str },
+          test = fn[A](str: String): Foo[A] -> struct { bar = 1, baz = str },
         }
         """);
     printAndAssertNoErrors(tree);
