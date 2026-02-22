@@ -29,6 +29,6 @@ public record ResolvedModuleNamedType(QualifiedTypeName name, List<Type> typeArg
 
   @Override
   public String toPrettyString() {
-    return TypeUtils.typeWithArgsToString(name.toPrettyString(), typeArgs);
+    return Types.typeWithArgsToString(name.toPrettyString(), typeArgs);
   }
 }

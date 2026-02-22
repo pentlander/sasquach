@@ -3,8 +3,8 @@ package com.pentlander.sasquach.backend;
 import static com.pentlander.sasquach.backend.ClassGenerator.CD_STRUCT_BASE;
 import static com.pentlander.sasquach.backend.ClassGenerator.INSTANCE_FIELD;
 import static com.pentlander.sasquach.backend.GeneratorUtil.tryBox;
-import static com.pentlander.sasquach.type.TypeUtils.asStructType;
-import static com.pentlander.sasquach.type.TypeUtils.classDesc;
+import static com.pentlander.sasquach.type.Types.asStructType;
+import static com.pentlander.sasquach.type.Types.classDesc;
 
 import com.pentlander.sasquach.ast.expression.Value;
 import com.pentlander.sasquach.backend.AnonFunctions.NamedAnonFunc;
@@ -34,7 +34,7 @@ import com.pentlander.sasquach.type.FieldAccessKind;
 import com.pentlander.sasquach.type.FunctionType;
 import com.pentlander.sasquach.type.StructType;
 import com.pentlander.sasquach.type.Type;
-import com.pentlander.sasquach.type.TypeUtils;
+import com.pentlander.sasquach.type.Types;
 import com.pentlander.sasquach.type.TypeVariable;
 import com.pentlander.sasquach.type.UniversalType;
 import java.io.PrintStream;
@@ -524,7 +524,7 @@ final class ExpressionGenerator {
       UnqualifiedName fieldName,
       Type fieldType
   ) {
-    var isFunc = TypeUtils.asFunctionType(fieldType).isPresent();
+    var isFunc = Types.asFunctionType(fieldType).isPresent();
     var namespaces = isFunc ? new Namespace[]{StandardNamespace.PROPERTY, StandardNamespace.METHOD}
         : new Namespace[]{StandardNamespace.PROPERTY};
     var operation = StandardOperation.GET
@@ -579,7 +579,7 @@ final class ExpressionGenerator {
       literalStruct.spreads().forEach(spread -> {
         switch (spread.refDeclaration()) {
           case Local(var localVar) -> {
-            var spreadStructType = TypeUtils.asStructType(localVar.variableType()).orElseThrow();
+            var spreadStructType = Types.asStructType(localVar.variableType()).orElseThrow();
             GeneratorUtil.generateLoadVar(cob, spreadStructType, localVarMeta.get(localVar).idx());
           }
           case Module module -> {

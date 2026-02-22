@@ -5,7 +5,7 @@ import static com.pentlander.sasquach.backend.GeneratorUtil.MTD_EQUALS;
 import static com.pentlander.sasquach.backend.GeneratorUtil.box;
 import static com.pentlander.sasquach.backend.GeneratorUtil.generateLoadVar;
 import static com.pentlander.sasquach.backend.GeneratorUtil.internalClassDesc;
-import static com.pentlander.sasquach.type.TypeUtils.classDesc;
+import static com.pentlander.sasquach.type.Types.classDesc;
 import static java.lang.classfile.Signature.ClassTypeSig;
 import static java.lang.classfile.Signature.TypeVarSig;
 

@@ -28,6 +28,6 @@ public record ResolvedLocalNamedType(String name, List<Type> typeArgs, Type type
 
   @Override
   public String toPrettyString() {
-    return TypeUtils.typeWithArgsToString(name, typeArgs);
+    return Types.typeWithArgsToString(name, typeArgs);
   }
 }

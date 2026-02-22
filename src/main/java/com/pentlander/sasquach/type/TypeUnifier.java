@@ -41,8 +41,8 @@ public class TypeUnifier {
               .forEach((name, fieldType) -> fieldTypes.put(name, resolve(fieldType)));
 
           RowModifier rowModifier = structType.rowModifier();
-          if (structType.rowModifier() instanceof NamedRow namedRow && namedRow.type() instanceof TypeVariable typeVar) {
-            var rowStruct = typeVar.resolvedType().flatMap(TypeUtils::asStructType);
+          if (structType.rowModifier() instanceof NamedRow(Type rowType) && rowType instanceof TypeVariable typeVar) {
+            var rowStruct = typeVar.resolvedType().flatMap(Types::asStructType);
             rowStruct.ifPresent(value -> value.memberTypes()
                 .forEach((name, fieldType) -> fieldTypes.put(name, resolve(fieldType))));
           }
@@ -111,8 +111,24 @@ public class TypeUnifier {
   }
 
   private void unifyTypeVariable(TypeVariable typeVar, Type sourceType) {
-    if (!typeVar.resolveType(sourceType)) {
-      throw new UnificationException(typeVar, sourceType, typeVar.resolvedType().orElseThrow());
+    if (sourceType instanceof TypeVariable otherVar) {
+      if (typeVar.resolvedType().isPresent() && otherVar.resolvedType().isPresent()) {
+        // Both resolved — check they agree
+        unify(typeVar.resolvedType().get(), otherVar.resolvedType().get());
+      } else if (otherVar.resolvedType().isPresent()) {
+        // Other has a type, link this to it
+        typeVar.linkTo(otherVar);
+      } else {
+        // This has a type (or neither does), link other to this
+        otherVar.linkTo(typeVar);
+      }
+    } else if (typeVar.resolvedType().isPresent()) {
+      // Already resolved — check compatibility
+      if (!Types.isAssignable(typeVar.resolvedType().get(), sourceType)) {
+        throw new UnificationException(typeVar, sourceType, typeVar.resolvedType().get());
+      }
+    } else {
+      typeVar.resolve(sourceType);
     }
   }
 
@@ -156,13 +172,15 @@ public class TypeUnifier {
           }
         });
 
-        if (!sourceFieldTypes.isEmpty() && destStructType.rowModifier() instanceof NamedRow namedRow) {
-          var typeVar = (TypeVariable) namedRow.type();
+        if (!sourceFieldTypes.isEmpty() && destStructType.rowModifier() instanceof NamedRow(
+            TypeVariable typeVar
+        )) {
           var structType = StructType.synthetic(sourceFieldTypes);
           unifyTypeVariable(typeVar, structType);
         }
-        if (!destFieldTypes.isEmpty() && sourceStructType.rowModifier() instanceof NamedRow namedRow) {
-          var typeVar = (TypeVariable) namedRow.type();
+        if (!destFieldTypes.isEmpty() && sourceStructType.rowModifier() instanceof NamedRow(
+            TypeVariable typeVar
+        )) {
           var structType = StructType.synthetic(destFieldTypes);
           unifyTypeVariable(typeVar, structType);
         }
@@ -197,8 +215,8 @@ public class TypeUnifier {
             .orElseThrow(() -> new UnificationException(destType, sourceType));
         unify(matchingVariant, sourceStructType);
       }
-      case ArrayType destArrayType when sourceType instanceof ArrayType sourceArrayType ->
-          unify(destArrayType.elementType(), sourceArrayType.elementType());
+      case ArrayType destArrayType when sourceType instanceof ArrayType(Type elementType) ->
+          unify(destArrayType.elementType(), elementType);
       case ClassType destClassType when sourceType instanceof ClassType sourceClassType -> {
         for (int i = 0; i < destClassType.typeArguments().size(); i++) {
           var destArgType = destClassType.typeArguments().get(i);

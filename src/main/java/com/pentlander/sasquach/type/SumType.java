@@ -1,6 +1,6 @@
 package com.pentlander.sasquach.type;
 
-import static com.pentlander.sasquach.type.TypeUtils.typeWithParamsToString;
+import static com.pentlander.sasquach.type.Types.typeWithParamsToString;
 
 import com.pentlander.sasquach.name.QualifiedTypeName;
 import java.lang.constant.ClassDesc;

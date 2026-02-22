@@ -1,9 +1,9 @@
 package com.pentlander.sasquach.nameres;
 
-import static com.pentlander.sasquach.type.TypeUtils.classDesc;
+import static com.pentlander.sasquach.type.Types.classDesc;
 
 import com.pentlander.sasquach.ast.expression.ForeignFunctionCall;
-import com.pentlander.sasquach.type.TypeUtils;
+import com.pentlander.sasquach.type.Types;
 import java.lang.constant.ClassDesc;
 import java.lang.constant.DirectMethodHandleDesc.Kind;
 import java.lang.constant.MethodHandleDesc;
@@ -22,7 +22,7 @@ public class ForeignClassResolver {
       if (isConstructor) {
         for (var constructor : clazz.getConstructors()) {
           var paramClassDescs = Arrays.stream(constructor.getParameterTypes())
-              .map(TypeUtils::classDesc)
+              .map(Types::classDesc)
               .toArray(ClassDesc[]::new);
           var methodHandleDesc = MethodHandleDesc.ofConstructor(classDesc(clazz), paramClassDescs);
           matchingForeignFunctions.add(new ForeignFunctionHandle(methodHandleDesc, constructor));
@@ -38,7 +38,7 @@ public class ForeignClassResolver {
                         : MethodHandleInfo.REF_invokeVirtual,
                 isInterface);
 
-            var paramClassDescs = Arrays.stream(method.getParameterTypes()).map(TypeUtils::classDesc).toArray(ClassDesc[]::new);
+            var paramClassDescs = Arrays.stream(method.getParameterTypes()).map(Types::classDesc).toArray(ClassDesc[]::new);
             var methodTypeDesc = MethodTypeDesc.of(classDesc(method.getReturnType()), paramClassDescs);
             var ownerDesc = classDesc(clazz);
             var methodHandleDesc = MethodHandleDesc.ofMethod(kind, ownerDesc, funcName.toString(),  methodTypeDesc);

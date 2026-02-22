@@ -3,7 +3,7 @@ package com.pentlander.sasquach.type;
 import static com.pentlander.sasquach.Preconditions.checkNotInstanceOf;
 import static com.pentlander.sasquach.Util.concat;
 import static com.pentlander.sasquach.Util.toSeqMap;
-import static com.pentlander.sasquach.type.TypeUtils.reify;
+import static com.pentlander.sasquach.type.Types.reify;
 import static java.util.Objects.requireNonNull;
 import static java.util.function.Function.identity;
 import static java.util.stream.Collectors.joining;
@@ -88,7 +88,7 @@ public class MemberScopedTypeResolver {
   private final Map<Expression, TypedExpression> typedExprs = new HashMap<>();
   private final TypeUnifier typeUnifier = new TypeUnifier();
   private final Builder errors = RangedErrorList.builder();
-  private final AtomicInteger typeVarNum = new AtomicInteger();
+
   private final List<TypeVariable> typeVars = new ArrayList<>();
   private final NameResolutionResult nameResolutionResult;
   private final NamedTypeResolver namedTypeResolver;
@@ -148,8 +148,7 @@ public class MemberScopedTypeResolver {
   }
 
   private TypeVariable typeVariable(String name, Node context) {
-    int level = typeVarNum.getAndIncrement();
-    var typeVar = new TypeVariable(name, level, context);
+    var typeVar = new TypeVariable(name, context);
     typeVars.add(typeVar);
     return typeVar;
   }
@@ -175,7 +174,7 @@ public class MemberScopedTypeResolver {
         List<TFunctionParameter> funcParams = new ArrayList<>();
         // TODO need to include type args from parent if this is a nested func
         var funcSig = func.functionSignature();
-        var typeArgs = TypeUtils.typeParams(funcSig.typeParameterNodes(), TypeParameterNode::toUniversal);
+        var typeArgs = Types.typeParams(funcSig.typeParameterNodes(), TypeParameterNode::toUniversal);
         for (int i = 0; i < func.parameters().size(); i++) {
           var param = funcSig.parameters().get(i);
           var paramType = param.type()
@@ -435,7 +434,7 @@ public class MemberScopedTypeResolver {
               typedFields.add(new TField(func.id(), tExpr));
 
               var typeVarCount = new AtomicInteger();
-              var paramMap = TypeUtils.typeParams(
+              var paramMap = Types.typeParams(
                   function.typeParameters(),
                   _ -> new UniversalType(Integer.toString(typeVarCount.getAndIncrement())));
               var normalizeFuncType = namedTypeResolver.resolveNames(
@@ -518,7 +517,7 @@ public class MemberScopedTypeResolver {
           case Pattern.Singleton singleton ->
               new TSingleton(singleton.id(), (SingletonType) variantType);
           case VariantTuple tuple -> {
-            var tupleType = TypeUtils.asStructType(variantType).orElseThrow();
+            var tupleType = Types.asStructType(variantType).orElseThrow();
             var tupleMemberTypes = List.copyOf(tupleType.memberTypes().values());
             var typedPatternVars = new ArrayList<TPatternVariable>();
             for (int j = 0; j < tuple.bindings().size(); j++) {
@@ -534,7 +533,7 @@ public class MemberScopedTypeResolver {
                 tuple.range());
           }
           case VariantStruct struct -> {
-            var structType = TypeUtils.asStructType(variantType).orElseThrow();
+            var structType = Types.asStructType(variantType).orElseThrow();
             var typedPatternVars = new ArrayList<TPatternVariable>();
             for (var binding : struct.bindings()) {
               var fieldType = requireNonNull(structType.fieldType(binding.id().name()));
@@ -574,7 +573,7 @@ public class MemberScopedTypeResolver {
 
   private TypedExpression resolveFieldAccess(MemberAccess memberAccess) {
     var typedStructExpr = infer(memberAccess.expr());
-    var structType = TypeUtils.asStructType(typedStructExpr.type());
+    var structType = Types.asStructType(typedStructExpr.type());
     var fieldName = memberAccess.fieldName();
 
     if (structType.isPresent()) {
@@ -706,7 +705,7 @@ public class MemberScopedTypeResolver {
     var name = structFuncCall.name();
     var args = structFuncCall.arguments();
     var range = structFuncCall.range();
-    var structType = TypeUtils.asStructType(structExpr.type());
+    var structType = Types.asStructType(structExpr.type());
 
     if (structType.isEmpty()) {
       return addError(structFuncCall, new TypeMismatchError(
@@ -760,7 +759,7 @@ public class MemberScopedTypeResolver {
             case FuncCallType.Module _ -> resolveMemberFunctionCall(thisExpr(range), localFuncCall);
             case FuncCallType.LocalVar(var localVar) -> {
               var tLocalVar = getLocalVar(localVar).orElseThrow();
-              var funcType = TypeUtils.asFunctionType(tLocalVar.variableType()).orElseThrow();
+              var funcType = Types.asFunctionType(tLocalVar.variableType()).orElseThrow();
               var resolvedFuncType = convertUniversals(funcType, funcCall);
               var typedExprs = checkFuncArgs(name, args, resolvedFuncType.parameters(), range);
               yield new TBasicFunctionCall(TCallTarget.localVar(tLocalVar),
@@ -866,10 +865,9 @@ public class MemberScopedTypeResolver {
       typeParams = constr.getDeclaringClass().getTypeParameters();
     }
     var receiverTypeParams = receiverType.stream().flatMap(t -> javaTypeParams(t).stream());
-    var lvl = typeVarNum.getAndIncrement();
     return Stream.concat(Arrays.stream(typeParams), receiverTypeParams)
         .collect(toMap(java.lang.reflect.TypeVariable::getName,
-            t -> new TypeVariable(t.getName(), lvl, funcCall)));
+            t -> new TypeVariable(t.getName(), funcCall)));
   }
 
   private List<Type> executableParamTypes(Executable executable,

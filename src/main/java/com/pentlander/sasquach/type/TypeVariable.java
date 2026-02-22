@@ -15,16 +15,14 @@ import org.jspecify.annotations.Nullable;
  */
 public final class TypeVariable implements Type, TypeNester {
   private final String name;
-  private final int level;
   private Node context;
   private InnerType inner = new InnerType();
 
   /**
    * @param name captureName of the type variable.
    */
-  TypeVariable(String name, int level, Node context) {
+  TypeVariable(String name, Node context) {
     this.name = name;
-    this.level = level;
     this.context = context;
   }
 
@@ -36,40 +34,13 @@ public final class TypeVariable implements Type, TypeNester {
     return Optional.ofNullable(inner.type);
   }
 
-  public boolean resolveType(Type type) {
-    // If both are type variables, they need to be unified
-    if (type instanceof TypeVariable typeVar) {
-      // If both are resolved, check that they're the same type
-      if (inner.type != null && typeVar.inner.type != null) {
-        return inner.type.equals(typeVar.inner.type);
-      }
+  void resolve(Type type) {
+    inner.type = type;
+  }
 
-      // If only one or neither is resolved, they need to have the same inner. The order matters
-      // here, if the other (which appears later in the code) already has a concrete type and this
-      // does not, then update the inner of this. Otherwise, set the other's inner to the inner of
-      // this regardless of whether it has a value since it was already unified with earlier type
-      // variables.
-      if (typeVar.inner.type != null) {
-        inner = typeVar.inner;
-        context = typeVar.context;
-      } else {
-        typeVar.inner = inner;
-      }
-      return true;
-      // Likely need a table driven assignability rather than having a method per type. In this
-      // case when the inner type struct is being resolved against another struct where one of
-      // the struct fields is an already resolved type var and the other is an unresolved type var,
-      // isAssignable returns false because it asks `int.isAssignableFrom(typeVar)` and the int
-      // assignability doesn't know about type vars
-    } else if (inner.type != null && !Types.isAssignable(inner.type, type)) {
-      return false;
-      // If the other type is also a type variable, the inner of the other needs to be used so that
-      // when the other type variable is resolved to a concrete type, this type variable is also
-      // resolved.
-    } else {
-      inner.type = type;
-      return true;
-    }
+  void linkTo(TypeVariable other) {
+    this.inner = other.inner;
+    this.context = other.context;
   }
 
   @Override
@@ -95,18 +66,17 @@ public final class TypeVariable implements Type, TypeNester {
   public boolean equals(Object obj) {
     return obj == this || obj instanceof TypeVariable other
         && name.equals(other.name)
-        && level == other.level
         && inner.equals(other.inner);
   }
 
   @Override
   public int hashCode() {
-    return Objects.hash(name, level, inner);
+    return Objects.hash(name, inner);
   }
 
   @Override
   public String toString() {
-    return "TypeVariable[" + "name=" + name + level + ", inner=" + inner + ']';
+    return "TypeVariable[" + "name=" + name + ", inner=" + inner + ']';
   }
 
   @Override

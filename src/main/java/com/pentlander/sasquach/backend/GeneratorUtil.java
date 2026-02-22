@@ -1,6 +1,6 @@
 package com.pentlander.sasquach.backend;
 
-import static com.pentlander.sasquach.type.TypeUtils.classDesc;
+import static com.pentlander.sasquach.type.Types.classDesc;
 
 import com.pentlander.sasquach.type.BuiltinType;
 import com.pentlander.sasquach.type.Type;

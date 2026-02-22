@@ -63,7 +63,7 @@ public class ModuleScopedTypeResolver {
 
     struct.typeStatements().forEach(typeAlias -> {
       // Add the types of all the sum type nodes.
-      var typeArgs = TypeUtils.typeParamsToUniversal(typeAlias.typeParameterNodes());
+      var typeArgs = Types.typeParamsToUniversal(typeAlias.typeParameterNodes());
       var resolvedAliasType = namedTypeResolver.resolveNames(typeAlias, typeArgs);
       switch (resolvedAliasType) {
         case SumType sumType -> {
@@ -83,7 +83,7 @@ public class ModuleScopedTypeResolver {
     struct.functions().forEach(func -> {
       // TODO Need to validate the the function signature has type annotations
       var funcSig = func.functionSignature();
-      var funcTypeParams = TypeUtils.typeParamsToUniversal(funcSig.typeParameterNodes());
+      var funcTypeParams = Types.typeParamsToUniversal(funcSig.typeParameterNodes());
       var funcType = namedTypeResolver.resolveNames(funcSig.type(),
           funcTypeParams,
           func.range());
@@ -102,7 +102,7 @@ public class ModuleScopedTypeResolver {
 
     var typeDefs = struct.typeStatements().stream().map(stmt -> {
       var typeNode = stmt.typeNode();
-      var typeParams = TypeUtils.typeParamsToUniversal(stmt.typeParameterNodes());
+      var typeParams = Types.typeParamsToUniversal(stmt.typeParameterNodes());
       var resolvedType = namedTypeResolver.resolveNames(typeNode, typeParams);
       return new TypeDef(resolvedType, stmt.range().sourcePath());
     }).toList();

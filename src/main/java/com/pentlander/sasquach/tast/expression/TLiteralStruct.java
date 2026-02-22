@@ -7,7 +7,7 @@ import com.pentlander.sasquach.name.StructName;
 import com.pentlander.sasquach.name.UnqualifiedName;
 import com.pentlander.sasquach.type.StructType;
 import com.pentlander.sasquach.type.Type;
-import com.pentlander.sasquach.type.TypeUtils;
+import com.pentlander.sasquach.type.Types;
 import java.util.LinkedHashMap;
 import java.util.List;
 
@@ -25,7 +25,7 @@ public record TLiteralStruct(StructName name, List<TField> fields,
     var fieldTypes = new LinkedHashMap<UnqualifiedName, Type>();
     fields.forEach(field -> fieldTypes.put(field.name(), field.type()));
     spreads.forEach(varRef -> {
-      var structType = TypeUtils.asStructType(varRef.type()).orElseThrow();
+      var structType = Types.asStructType(varRef.type()).orElseThrow();
       fieldTypes.putAll(structType.memberTypes());
     });
     return new StructType(name, fieldTypes);
