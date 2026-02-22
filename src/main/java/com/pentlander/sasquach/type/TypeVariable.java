@@ -19,16 +19,13 @@ public final class TypeVariable implements Type, TypeNester {
   private Node context;
   private InnerType inner = new InnerType();
 
-  private StackTraceElement[] stackTrace;
-
   /**
    * @param name captureName of the type variable.
    */
-  public TypeVariable(String name, int level, Node context) {
+  TypeVariable(String name, int level, Node context) {
     this.name = name;
     this.level = level;
     this.context = context;
-    stackTrace = Thread.currentThread().getStackTrace();
   }
 
   public Range range() {
@@ -55,7 +52,6 @@ public final class TypeVariable implements Type, TypeNester {
       if (typeVar.inner.type != null) {
         inner = typeVar.inner;
         context = typeVar.context;
-        stackTrace = Thread.currentThread().getStackTrace();
       } else {
         typeVar.inner = inner;
       }
@@ -72,7 +68,6 @@ public final class TypeVariable implements Type, TypeNester {
       // resolved.
     } else {
       inner.type = type;
-      stackTrace = Thread.currentThread().getStackTrace();
       return true;
     }
   }

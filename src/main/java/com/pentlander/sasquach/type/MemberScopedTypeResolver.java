@@ -108,11 +108,7 @@ public class MemberScopedTypeResolver {
     nodeResolving = namedFunction;
     try {
       var typedFunction = (TFunction) check(namedFunction.function(), functionType);
-      for (var typeVar : typeVars) {
-        if (typeVar.resolvedType().isEmpty()) {
-          addError(new BasicError("Unable to infer type variable '%s'".formatted(typeVar.typeNameStr()), typeVar.range()));
-        }
-      }
+      checkUnresolvedTypeVars();
       return TypeResolutionResult.ofTypedMember(new TNamedFunction(namedFunction.id(),
           typedFunction), errors());
     } catch (RuntimeException e) {
@@ -123,8 +119,19 @@ public class MemberScopedTypeResolver {
   public TypeResolutionResult checkField(Field field) {
     nodeResolving = field;
     var type = infer(field.value());
+    checkUnresolvedTypeVars();
     var typedField = new TField(field.id(), type);
     return TypeResolutionResult.ofTypedMember(typedField, errors());
+  }
+
+  private void checkUnresolvedTypeVars() {
+    for (var typeVar : typeVars) {
+      if (typeVar.resolvedType().isEmpty()) {
+        addError(new BasicError(
+            "Unable to infer type variable '%s'".formatted(typeVar.typeNameStr()),
+            typeVar.range()));
+      }
+    }
   }
 
   public RangedErrorList errors() {
