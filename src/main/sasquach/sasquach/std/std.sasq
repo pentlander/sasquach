@@ -87,7 +87,7 @@ Iterator {
 
   typealias T[A] = { next: fn() -> Option.T[A], .. },
 
-  new = fn[A](next: fn() -> Option.T[A]): T[A] -> { next = next },
+  new = fn[A](next: fn() -> Option.T[A]): T[A] -> struct { next = next },
 
   empty = fn[A](): T[A] -> new(fn() -> Option.None),
 
@@ -130,8 +130,6 @@ Iterator {
             })
           )
 
-        maybeNested
-          |> Option.map(next)
         match maybeNested {
           Option.Some(nestedIter) -> match next(nestedIter) {
             Option.Some(item) -> Option.Some(item),
