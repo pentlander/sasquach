@@ -644,7 +644,7 @@ public class SasquachParser {
 
   private boolean atExprDelimitedStart() {
     return switch (p.peek()) {
-      case TRUE, FALSE, INT_LIKE, DOUBLE_LIKE, CHAR, STRING, LOOP, MATCH, L_PAREN, L_CURLY, L_BRACK,
+      case TRUE, FALSE, INT_LIKE, DOUBLE_LIKE, CHAR, STRING, LOOP, RECUR, MATCH, L_PAREN, L_CURLY, L_BRACK,
            MINUS, BANG, IF -> true;
       default -> false;
     };
@@ -668,6 +668,12 @@ public class SasquachParser {
         p.expect(ARROW);
         expr();
         yield p.close(mark, TreeKind.EXPR_LOOP);
+      }
+      case RECUR -> {
+        p.advance();
+        p.expect(L_PAREN);
+        commaSeparated(R_PAREN, this::atExprStart, this::expr);
+        yield p.close(mark, TreeKind.EXPR_RECUR);
       }
       case IF -> {
         p.advance();

@@ -179,6 +179,14 @@ public class AstBuilder {
         var funcExpr = (FunctionCall) funcExpr2;
         yield new PipeOperator(expr, funcExpr, tr.range());
       }
+      case TreeKind.EXPR_RECUR -> {
+        tr.expectToken(TokenType.RECUR);
+        tr.expectToken(TokenType.L_PAREN);
+        var args = tr.filterChildrenTrees()
+            .map(etr -> new Argument(assertExpr(etr)))
+            .toList();
+        yield new Recur(args, tr.range());
+      }
       case TreeKind.EXPR_APPLY -> {
         var expr = expectExpr(tr);
         tr.expectToken(TokenType.L_PAREN);
@@ -187,12 +195,8 @@ public class AstBuilder {
             .map(etr -> new Argument(assertExpr(etr)))
             .toList();
         yield switch (expr) {
-          case VarReference(Id id) -> {
-            if (id.name().toString().equals("recur")) {
-              yield new Recur(args, tr.range());
-            }
-            yield new LocalFunctionCall(id, args, tr.range());
-          }
+          case VarReference(Id id) ->
+              new LocalFunctionCall(id, args, tr.range());
           case MemberAccess(Expression structExpr, Id id) ->
               new MemberFunctionCall(structExpr, id, args, tr.range());
           case ForeignFieldAccess(TypeId typeId, Id id) ->
