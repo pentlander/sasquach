@@ -117,20 +117,13 @@ public class ModuleScopedTypeResolver {
       if (result.type() instanceof StructType spreadStructType) {
         // Detect derive pattern BEFORE merging — validation needs the pre-merge state
         var deriveFuncs = detectDeriveSpread(spreadExpr, spreadStructType, fieldTypes);
-        boolean isDerive = !deriveFuncs.isEmpty();
 
         for (var entry : spreadStructType.memberTypes().entrySet()) {
           var existing = fieldTypes.put(entry.getKey(), entry.getValue());
           if (existing != null) {
-            // Derive-on-derive duplicates are fine (e.g. equals for Point then
-            // equals for Line). But derive-on-handwritten IS an error.
-            boolean existingFromPriorDerive = derivedFunctions.stream()
-                .anyMatch(df -> df.functionName().equals(entry.getKey()));
-            if (!isDerive || !existingFromPriorDerive) {
-              errors.add(new BasicError(
-                  "Duplicate field '%s' — already defined in module".formatted(entry.getKey()),
-                  spreadExpr.range()));
-            }
+            errors.add(new BasicError(
+                "Duplicate field '%s' — already defined in module".formatted(entry.getKey()),
+                spreadExpr.range()));
           }
         }
 

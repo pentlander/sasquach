@@ -1490,21 +1490,45 @@ public class EndToEndTest extends BaseTest {
   }
 
   @Test
-  void derive_eq_nestedStruct() throws Exception {
-    var clazz = compileWithStd("""
+  void derive_error_duplicateInSameModule() throws Exception {
+    // Two derives of the same trait for different types in one module — duplicate 'equals'
+    var ex = assertThrows(CompilationException.class, () -> compileWithStd("""
         Main {
           use std/Eq,
 
           type Point = { x: Int, y: Int },
           ..Eq.derive[Point](),
 
-          type Line = { start: Point, end: Point },
+          type Line = { start: Int, end: Int },
+          ..Eq.derive[Line](),
+
+          main = fn(): Boolean -> true
+        }
+        """));
+    assertThat(ex.getMessage()).containsAnyOf("duplicate", "Duplicate", "already");
+  }
+
+  @Test
+  void derive_eq_nestedStruct() throws Exception {
+    var clazz = compileWithStd("""
+        Point {
+          use std/Eq,
+
+          type T = { x: Int, y: Int },
+          ..Eq.derive[T](),
+        }
+
+        Main {
+          use std/Eq,
+          use main/Point,
+
+          type Line = { start: Point.T, end: Point.T },
           ..Eq.derive[Line](),
 
           main = fn(): Boolean -> {
-            let a = Line { start = Point { x = 1, y = 2 }, end = Point { x = 3, y = 4 } }
-            let b = Line { start = Point { x = 1, y = 2 }, end = Point { x = 3, y = 4 } }
-            let c = Line { start = Point { x = 1, y = 2 }, end = Point { x = 5, y = 6 } }
+            let a = Line { start = Point.T { x = 1, y = 2 }, end = Point.T { x = 3, y = 4 } }
+            let b = Line { start = Point.T { x = 1, y = 2 }, end = Point.T { x = 3, y = 4 } }
+            let c = Line { start = Point.T { x = 1, y = 2 }, end = Point.T { x = 5, y = 6 } }
             equals(a, b) && !equals(a, c)
           }
         }
@@ -1516,17 +1540,22 @@ public class EndToEndTest extends BaseTest {
   @Test
   void derive_toString_nestedStruct() throws Exception {
     var clazz = compileWithStd("""
-        Main {
+        Point {
           use std/ToString,
 
-          type Point = { x: Int, y: Int },
-          ..ToString.derive[Point](),
+          type T = { x: Int, y: Int },
+          ..ToString.derive[T](),
+        }
 
-          type Line = { start: Point, end: Point },
+        Main {
+          use std/ToString,
+          use main/Point,
+
+          type Line = { start: Point.T, end: Point.T },
           ..ToString.derive[Line](),
 
           main = fn(): String -> {
-            let l = Line { start = Point { x = 1, y = 2 }, end = Point { x = 3, y = 4 } }
+            let l = Line { start = Point.T { x = 1, y = 2 }, end = Point.T { x = 3, y = 4 } }
             toString(l)
           }
         }
