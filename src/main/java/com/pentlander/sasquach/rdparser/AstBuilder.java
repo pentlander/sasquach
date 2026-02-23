@@ -571,10 +571,13 @@ public class AstBuilder {
       }
       case TreeKind.FUNCTION_TYPE -> {
         ttr.expectToken(TokenType.FN);
-        var funcParams = expectFunctionParameterList(ttr, typeParams);
+        var funcTypeParams = eatTypeParams(ttr);
+        var allTypeParams = new ArrayList<>(typeParams);
+        allTypeParams.addAll(funcTypeParams);
+        var funcParams = expectFunctionParameterList(ttr, allTypeParams);
         ttr.expectToken(TokenType.ARROW);
-        var returnType = assertTypeNode(ttr.expectTree(TreeKind.TYPE_EXPR), typeParams);
-        yield new FunctionSignature(funcParams, returnType, ttr.range());
+        var returnType = assertTypeNode(ttr.expectTree(TreeKind.TYPE_EXPR), allTypeParams);
+        yield new FunctionSignature(funcParams, funcTypeParams, returnType, ttr.range());
       }
       default -> throw new IllegalStateException();
     };

@@ -101,6 +101,9 @@ public class NamedTypeResolver {
           }).toList());
       case FunctionType funcType -> {
         var newTypeArgs = new HashMap<>(typeArgs);
+        for (var typeParam : funcType.typeParameters()) {
+          newTypeArgs.putIfAbsent(typeParam.name(), new UniversalType(typeParam.name().toString()));
+        }
         var params = funcType.parameters()
             .stream()
             .map(param -> param.mapType(type -> resolveNames(type, newTypeArgs, range)))

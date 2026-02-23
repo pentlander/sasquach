@@ -13,6 +13,7 @@ import static java.util.stream.Collectors.toMap;
 
 import com.pentlander.sasquach.AbstractRangedError;
 import com.pentlander.sasquach.BasicError;
+import com.pentlander.sasquach.InternalCompilerException;
 import com.pentlander.sasquach.Range;
 import com.pentlander.sasquach.RangedError;
 import com.pentlander.sasquach.RangedErrorList;
@@ -109,6 +110,8 @@ public class MemberScopedTypeResolver {
       checkUnresolvedTypeVars();
       return TypeResolutionResult.ofTypedMember(new TNamedFunction(namedFunction.id(),
           typedFunction), errors());
+    } catch (InternalCompilerException e) {
+      throw e;
     } catch (RuntimeException e) {
       throw new TypeResolutionException("Failed at node: " + currentNode, e);
     }

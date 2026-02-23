@@ -19,7 +19,7 @@ public final class Preconditions {
 
   public static <T> void checkNotInstanceOf(T obj, Class<? extends T> clazz, String msg) {
     if (clazz.isInstance(obj)) {
-      throw new IllegalArgumentException("%s: '%s' is instance of '%s'".formatted(
+      throw new InternalCompilerException("%s: '%s' is instance of '%s'".formatted(
           msg,
           obj,
           clazz.getName()));

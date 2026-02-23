@@ -186,10 +186,13 @@ public class SasquachParser {
         () -> commaSeparated(R_PAREN, () -> p.at(VALUE_NAME), this::functionParam));
   }
 
-  // FunctionType = 'fn' FunctionParamList '->' TypeExpr
+  // FunctionType = 'fn' TypeParamList? FunctionParamList '->' TypeExpr
   private void functionType() {
     var mark = p.open();
     p.expect(FN);
+    if (p.at(L_BRACK)) {
+      typeParamList();
+    }
     functionParamList();
     p.expect(ARROW);
     typeExpr();

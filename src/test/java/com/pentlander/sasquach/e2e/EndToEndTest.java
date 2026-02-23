@@ -955,7 +955,6 @@ public class EndToEndTest extends BaseTest {
   }
 
   @Test
-  @Disabled("Function type nodes don't support type parameters yet — fn[A](...) in type position")
   void structField_polymorphicFunction() throws Exception {
     // Rank-2 polymorphism: a struct field that is itself a generic function.
     // Each call site can instantiate the type parameter to a different type.

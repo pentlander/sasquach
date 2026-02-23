@@ -1,13 +1,13 @@
 package com.pentlander.sasquach.e2e;
 
-import com.pentlander.sasquach.BaseTest;
 import static com.pentlander.sasquach.TestUtils.invokeMain;
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.pentlander.sasquach.BaseTest;
 import com.pentlander.sasquach.type.BuiltinType;
 import java.io.PrintStream;
 import java.nio.file.Path;
 import java.nio.file.Paths;
-import static org.assertj.core.api.Assertions.assertThat;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
