@@ -208,8 +208,12 @@ Into {
 }
 
 Compare {
+  use std/Builtin,
+
   type Ordering = | Less | Equal | Greater,
   type T[A] = { compare: fn(a1: A, a2: A) -> Ordering },
+
+  derive = fn[A](): { compare: fn(a: A, b: A) -> Ordering } -> Builtin.stub(),
 
   compare = fn[A](cmp: T[A], a1: A, a2: A): Ordering -> cmp.compare(a1, a2),
 }
@@ -222,13 +226,21 @@ Exception {
 }
 
 Eq {
+  use std/Builtin,
+
   type T[A] = { equals: fn(val1: A, val2: A) -> Boolean, .. },
+
+  derive = fn[A](): { equals: fn(a: A, b: A) -> Boolean } -> Builtin.stub(),
 
   equals = fn[A](eq: T[A], val1: A, val2: A): Boolean -> eq.equals(val1, val2),
 }
 
 ToString {
+  use std/Builtin,
+
   type T[A] = { toString: fn(val: A) -> String, .. },
+
+  derive = fn[A](): { toString: fn(val: A) -> String } -> Builtin.stub(),
 
   toString = fn[A](module: T[A], val: A): String -> module.toString(val),
 }
@@ -481,7 +493,11 @@ List {
 }
 
 Hash {
+  use std/Builtin,
+
   type T[A] = { hashCode: fn(value: A) -> Int, .. },
+
+  derive = fn[A](): { hashCode: fn(val: A) -> Int } -> Builtin.stub(),
 
   new = fn[A](f: fn(value: A) -> Int): T[A] -> T {
     hashCode = f,
