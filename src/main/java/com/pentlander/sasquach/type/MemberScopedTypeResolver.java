@@ -216,6 +216,10 @@ public class MemberScopedTypeResolver {
             typeUnifier.unify(typedExpr.type(), expectedType);
             yield typedExpr;
           } catch (UnificationException e) {
+            // Suppress cascading errors when either type is already unknown from a prior error
+            if (typedExpr.type() instanceof UnknownType || expectedType instanceof UnknownType) {
+              yield typedExpr;
+            }
             yield addError(
                 expr,
                 new TypeUnificationError(e.sourceType(),
@@ -607,8 +611,10 @@ public class MemberScopedTypeResolver {
       List<Type> paramTypes, Range range) {
     // Handle mismatch between arg count and parameter count
     if (args.size() != paramTypes.size()) {
-      addError(new TypeMismatchError("Function '%s' expects %s positional args but found %s".formatted(name,
+      var label = Character.isUpperCase(name.toString().charAt(0)) ? "Struct" : "Function";
+      addError(new TypeMismatchError("%s '%s' expects %s %s but found %s".formatted(label, name,
           paramTypes.size(),
+          paramTypes.size() == 1 ? "arg" : "args",
           args.size()), range));
       return List.of();
     }

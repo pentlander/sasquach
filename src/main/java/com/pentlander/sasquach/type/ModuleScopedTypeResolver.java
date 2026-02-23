@@ -2,6 +2,7 @@ package com.pentlander.sasquach.type;
 
 import static java.util.Objects.requireNonNull;
 
+import com.pentlander.sasquach.BasicError;
 import com.pentlander.sasquach.RangedErrorList;
 import com.pentlander.sasquach.RangedErrorList.Builder;
 import com.pentlander.sasquach.ast.ModuleDeclaration;
@@ -118,18 +119,23 @@ public class ModuleScopedTypeResolver {
   public TypeResolutionResult resolveFunctions() {
     var modScopedTypes = new ResolverModuleScopedTypes();
     var typedFunctions = new ArrayList<TNamedFunction>();
-    var mergedResult = nameResolvedFuncTypes.stream().map(func -> {
-      var result = new MemberScopedTypeResolver(nameResolutionResult, modScopedTypes).checkFunc(func.func(), func.type());
-      typedFunctions.add((TNamedFunction) result.getTypedMember());
-      return result;
-    }).reduce(TypeResolutionResult.EMPTY, TypeResolutionResult::merge);
+    for (var func : nameResolvedFuncTypes) {
+      try {
+        var result = new MemberScopedTypeResolver(nameResolutionResult, modScopedTypes).checkFunc(func.func(), func.type());
+        typedFunctions.add((TNamedFunction) result.getTypedMember());
+        errors.addAll(result.errors());
+      } catch (MemberScopedTypeResolver.TypeResolutionException e) {
+        errors.add(new BasicError(
+            "Failed to resolve types in function '%s'".formatted(func.func().name()),
+            func.func().range()));
+      }
+    }
 
     var typedModuleDecl = new TModuleDeclaration(moduleDecl.id(),
         typedStructBuilder.functions(typedFunctions).build(),
         moduleDecl.range());
     var typedModules = Map.of(moduleDecl.id(), typedModuleDecl);
-    // Need to include te map of typevars in this result
-    return TypeResolutionResult.ofTypedModules(typedModules, errors.build()).merge(mergedResult);
+    return TypeResolutionResult.ofTypedModules(typedModules, errors.build());
   }
 
   public StructName getLiteralStructName(Map<UnqualifiedName, Type> memberTypes) {

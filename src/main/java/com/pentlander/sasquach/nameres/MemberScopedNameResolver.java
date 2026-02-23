@@ -135,14 +135,17 @@ public class MemberScopedNameResolver {
   }
 
   private void resolve(ForeignFunctionCall foreignFunctionCall) {
-    getForeign(foreignFunctionCall.classAlias())
-        .flatMap(clazz -> new ForeignClassResolver().resolveFuncCall(foreignFunctionCall, clazz))
-        .ifPresentOrElse(foreignFunctions -> nameData.addForeignFunctions(
-                foreignFunctionCall.functionId(),
-                foreignFunctions),
+    var foreignClass = getForeign(foreignFunctionCall.classAlias());
+    if (foreignClass.isEmpty()) {
+      errors.add(new NameNotFoundError(foreignFunctionCall.classAlias(), "foreign class"));
+      return;
+    }
+    new ForeignClassResolver().resolveFuncCall(foreignFunctionCall, foreignClass.get())
+        .ifPresentOrElse(
+            foreignFunctions -> nameData.addForeignFunctions(
+                foreignFunctionCall.functionId(), foreignFunctions),
             () -> errors.add(new NameNotFoundError(
-                foreignFunctionCall.classAlias(),
-                "foreign class")));
+                foreignFunctionCall.functionId(), "foreign method")));
   }
 
   private void resolve(LocalFunctionCall localFunctionCall) {

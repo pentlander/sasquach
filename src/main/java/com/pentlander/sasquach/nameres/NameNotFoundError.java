@@ -5,6 +5,7 @@ import com.pentlander.sasquach.RangedError;
 import com.pentlander.sasquach.Source;
 import com.pentlander.sasquach.ast.id.Identifier;
 import com.pentlander.sasquach.name.Name;
+import com.pentlander.sasquach.name.QualifiedTypeName;
 import java.util.List;
 
 public record NameNotFoundError(Name name, Range range, String nodeType, List<String> suggestions) implements RangedError {
@@ -21,9 +22,10 @@ public record NameNotFoundError(Name name, Range range, String nodeType, List<St
     if (!suggestions.isEmpty()) {
       matchesStr = "\nPossible matches: \n  " + String.join("\n  ", suggestions);
     }
+    var displayName = name() instanceof QualifiedTypeName qtn ? qtn.simpleName().toString() : name().toPrettyString();
     return """
         Could not find %s '%s' in scope.
         %s%s
-        """.formatted(nodeType, name().toPrettyString(), source.highlight(range()), matchesStr);
+        """.formatted(nodeType, displayName, source.highlight(range()), matchesStr);
   }
 }

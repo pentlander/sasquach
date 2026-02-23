@@ -10,6 +10,7 @@ import com.pentlander.sasquach.ast.expression.Loop;
 import com.pentlander.sasquach.ast.expression.Match;
 import com.pentlander.sasquach.ast.expression.NamedFunction;
 import com.pentlander.sasquach.ast.expression.Recur;
+import com.pentlander.sasquach.ast.expression.Struct;
 import com.pentlander.sasquach.ast.expression.VariableDeclaration;
 import com.pentlander.sasquach.ast.typenode.StructTypeNode;
 import com.pentlander.sasquach.ast.typenode.SumTypeNode;
@@ -130,7 +131,17 @@ public class AstValidator {
           errors.add(error);
         }
       }
-
+      case Struct struct -> {
+        var seen = new HashMap<UnqualifiedName, Struct.Field>();
+        for (var field : struct.fields()) {
+          var prev = seen.put(field.name(), field);
+          if (prev != null) {
+            errors.add(new DuplicationError(
+                "Field '%s' already defined in struct".formatted(field.name()),
+                List.of(prev.id().range(), field.id().range())));
+          }
+        }
+      }
       case null, default -> {
       }
     }

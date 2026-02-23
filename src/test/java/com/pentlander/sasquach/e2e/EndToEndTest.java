@@ -1077,4 +1077,114 @@ public class EndToEndTest extends BaseTest {
         """));
     assertThat(ex.getMessage()).containsAnyOf("field", "member", "y");
   }
+
+  @Test
+  void error_wrongArgCount_grammar() throws Exception {
+    // Verify "1 arg" not "1 args"
+    var ex = assertThrows(CompilationException.class, () -> compile("""
+        Main {
+          foo = fn(a: Int): Int -> a,
+          main = fn(): Int -> foo(1, 2)
+        }
+        """));
+    assertThat(ex.getMessage()).contains("expects 1 arg ");
+  }
+
+  @Test
+  void error_namedStruct_missingField() throws Exception {
+    var ex = assertThrows(CompilationException.class, () -> compile("""
+        Main {
+          type Point = { x: Int, y: Int },
+          main = fn(): Point -> Point { x = 1 }
+        }
+        """));
+    assertThat(ex.getMessage()).contains("Struct");
+    assertThat(ex.getMessage()).doesNotContain("Function");
+  }
+
+  @Test
+  void error_namedStruct_extraField() throws Exception {
+    var ex = assertThrows(CompilationException.class, () -> compile("""
+        Main {
+          type Point = { x: Int, y: Int },
+          main = fn(): Point -> Point { x = 1, y = 2, z = 3 }
+        }
+        """));
+    assertThat(ex.getMessage()).contains("Struct");
+  }
+
+  @Test
+  void error_duplicateStructField() throws Exception {
+    var ex = assertThrows(CompilationException.class, () -> compile("""
+        Main {
+          main = fn(): { x: Int } -> struct { x = 1, x = 2 }
+        }
+        """));
+    assertThat(ex.getMessage()).contains("already defined");
+  }
+
+  @Test
+  void error_undefinedType_showsSimpleName() throws Exception {
+    // Should show 'Foo', not 'main/Main.Foo'
+    var ex = assertThrows(CompilationException.class, () -> compile("""
+        Main {
+          main = fn(): Foo -> 5
+        }
+        """));
+    assertThat(ex.getMessage()).contains("'Foo'");
+    assertThat(ex.getMessage()).doesNotContain("main/Main");
+  }
+
+  @Test
+  void error_foreignMethodNotFound() throws Exception {
+    var ex = assertThrows(CompilationException.class, () -> compile("""
+        Main {
+          use foreign java/lang/String,
+          main = fn(): Int -> String#fakeMethod("hi")
+        }
+        """));
+    assertThat(ex.getMessage()).contains("fakeMethod");
+    assertThat(ex.getMessage()).doesNotContain("Could not find foreign class");
+  }
+
+  @Test
+  void error_ifConditionNotBoolean() throws Exception {
+    var ex = assertThrows(CompilationException.class, () -> compile("""
+        Main {
+          main = fn(): Int -> if (42) 1 else 2
+        }
+        """));
+    assertThat(ex.getMessage()).contains("Boolean");
+  }
+
+  @Test
+  void error_recursiveLocalFunction() throws Exception {
+    // Should not crash with raw TypeResolutionException
+    var ex = assertThrows(CompilationException.class, () -> compile("""
+        Main {
+          main = fn(): Int -> {
+            let fib = fn(n) -> if (n < 2) n else fib(n - 1) + fib(n - 2)
+            fib(10)
+          }
+        }
+        """));
+    assertThat(ex.getMessage()).contains("Failed to resolve");
+  }
+
+  @Test
+  void error_missingMatchBranch_noCascadingUnknown() throws Exception {
+    // Should not show "found 'unknown'" cascading error
+    var ex = assertThrows(CompilationException.class, () -> compile("""
+        Main {
+          type AB = | A | B,
+          main = fn(): String -> {
+            let v: AB = A
+            match v {
+              A -> "a",
+            }
+          }
+        }
+        """));
+    assertThat(ex.getMessage()).doesNotContain("unknown");
+  }
 }
