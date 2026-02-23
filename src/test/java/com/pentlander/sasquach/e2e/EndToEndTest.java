@@ -813,4 +813,39 @@ public class EndToEndTest extends BaseTest {
 
     assertThat(boxedInt).hasFieldOrPropertyWithValue("value", 10);
   }
+
+  @Test
+  void twoGenericCalls_differentTypes() throws Exception {
+    var clazz = compile("""
+        Main {
+          identity = fn[A](value: A): A -> value,
+          main = fn(): String -> {
+            let a = identity(10)
+            let b = identity("hello")
+            b
+          }
+        }
+        """);
+    String result = invokeName(clazz, "main");
+
+    assertThat(result).isEqualTo("hello");
+  }
+
+  @Test
+  void twoGenericCalls_differentTypes_useBoth() throws Exception {
+    var clazz = compile("""
+        Main {
+          identity = fn[A](value: A): A -> value,
+          main = fn(): (Int, String) -> {
+            let a = identity(10)
+            let b = identity("hello")
+            (a, b)
+          }
+        }
+        """);
+    Object tuple = invokeMain(clazz);
+
+    assertThat(tuple).extracting("_0").isEqualTo(10);
+    assertThat(tuple).extracting("_1").isEqualTo("hello");
+  }
 }

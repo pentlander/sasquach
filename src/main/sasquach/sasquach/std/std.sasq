@@ -145,23 +145,26 @@ Iterator {
     )
   },
 
-// I think when looking up name defs the tuple is not getting recursed into
   zip = fn[A, B](iter: T[A], otherIter: T[B]): T[(A, B)] -> {
     let isDoneRef = Ref.new(false)
     new(fn() -> {
       if Ref.get(isDoneRef) {
         Option.None
       } else {
-        // For some reason item and otherItem's types are resolved to A, when only the first
-        // should be A
         let item = next(iter)
         let otherItem = next(otherIter)
-        // TODO Replace with pattern matching when implemented
-        if Option.isSome(item) && Option.isSome(otherItem) {
-          Option.Some((Option.unwrap(item), Option.unwrap(otherItem)))
-        } else {
-          Ref.set(isDoneRef, true)
-          Option.None
+        match item {
+          Option.Some(a) -> match otherItem {
+            Option.Some(b) -> Option.Some((a, b)),
+            Option.None -> {
+              Ref.set(isDoneRef, true)
+              Option.None
+            },
+          },
+          Option.None -> {
+            Ref.set(isDoneRef, true)
+            Option.None
+          },
         }
       }
     })

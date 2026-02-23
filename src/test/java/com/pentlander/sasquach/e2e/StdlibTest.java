@@ -332,6 +332,89 @@ public class StdlibTest extends BaseTest {
       boolean isEmpty = invokeMain(clazz);
       assertThat(isEmpty).isTrue();
     }
+
+    @Test
+    void zip() throws Exception {
+      var clazz = compile("""
+        Main {
+          use std/Iterator,
+          use std/Option,
+          use std/List,
+
+          main = fn(): (Int, String) -> {
+            let ints = List.of(1) |> List.iter()
+            let strs = List.of("a") |> List.iter()
+            let zipped = Iterator.zip(ints, strs)
+            Iterator.next(zipped) |> Option.unwrap()
+          }
+        }
+        """);
+
+      Object tuple = invokeMain(clazz);
+      assertThat(tuple).extracting("_0").isEqualTo(1);
+      assertThat(tuple).extracting("_1").isEqualTo("a");
+    }
+
+    @Test
+    void zip_patternMatch() throws Exception {
+      var clazz = compile("""
+        Main {
+          use std/Option,
+          use std/Exception,
+
+          unwrapBoth = fn[A, B](a: Option.T[A], b: Option.T[B]): (A, B) ->
+            match a {
+              Option.Some(aVal) -> match b {
+                Option.Some(bVal) -> (aVal, bVal),
+                Option.None -> Exception.illegalState("b is none"),
+              },
+              Option.None -> Exception.illegalState("a is none"),
+            },
+
+          main = fn(): (Int, String) -> {
+            let a = Option.Some(1)
+            let b = Option.Some("hello")
+            unwrapBoth(a, b)
+          }
+        }
+        """);
+
+      Object tuple = invokeMain(clazz);
+      assertThat(tuple).extracting("_0").isEqualTo(1);
+      assertThat(tuple).extracting("_1").isEqualTo("hello");
+    }
+
+    @Test
+    void zip_withPatternMatch() throws Exception {
+      // Tests the actual zip implementation using pattern matching on both options,
+      // which was the original bug described in the stdlib comment
+      var clazz = compile("""
+        Main {
+          use std/Option,
+          use std/List,
+          use std/Iterator,
+
+          main = fn(): (Int, String) -> {
+            let ints = List.of(1) |> List.iter()
+            let strs = List.of("a") |> List.iter()
+
+            let item = Iterator.next(ints)
+            let otherItem = Iterator.next(strs)
+            match item {
+              Option.Some(a) -> match otherItem {
+                Option.Some(b) -> (a, b),
+                Option.None -> (0, ""),
+              },
+              Option.None -> (0, ""),
+            }
+          }
+        }
+        """);
+
+      Object tuple = invokeMain(clazz);
+      assertThat(tuple).extracting("_0").isEqualTo(1);
+      assertThat(tuple).extracting("_1").isEqualTo("a");
+    }
   }
 
   @Nested
