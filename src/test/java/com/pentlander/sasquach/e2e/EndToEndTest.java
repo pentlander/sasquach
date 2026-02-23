@@ -954,6 +954,29 @@ public class EndToEndTest extends BaseTest {
     assertThat(tuple).extracting("_1").isEqualTo("hello");
   }
 
+  @Test
+  @Disabled("Function type nodes don't support type parameters yet — fn[A](...) in type position")
+  void structField_polymorphicFunction() throws Exception {
+    // Rank-2 polymorphism: a struct field that is itself a generic function.
+    // Each call site can instantiate the type parameter to a different type.
+    var clazz = compile("""
+        Main {
+          type Transformer = { transform: fn[A](value: A) -> A },
+
+          main = fn(): (Int, String) -> {
+            let t = Transformer { transform = fn[A](value: A): A -> value }
+            let a = t.transform(42)
+            let b = t.transform("hello")
+            (a, b)
+          }
+        }
+        """);
+    Object tuple = invokeMain(clazz);
+
+    assertThat(tuple).extracting("_0").isEqualTo(42);
+    assertThat(tuple).extracting("_1").isEqualTo("hello");
+  }
+
   // ── Loop/Recur ──────────────────────────────────────────────
 
   @Test
@@ -1272,5 +1295,147 @@ public class EndToEndTest extends BaseTest {
         }
         """));
     assertThat(ex.getMessage()).doesNotContain("unknown");
+  }
+
+  // === Derive tests ===
+  // These test the ..Trait.derive[T]() pattern for auto-generating
+  // trait implementations on modules. See plans/derives.md.
+
+  @Test @Disabled("Derive not implemented — needs comptime functions + derive runtime bootstrap")
+  void derive_eq_struct() throws Exception {
+    var clazz = compile("""
+        Main {
+          use std/Eq,
+
+          type Person = { name: String, age: Int },
+          ..Eq.derive[Person](),
+
+          main = fn(): Boolean -> {
+            let a = Person { name = "Alice", age = 30 }
+            let b = Person { name = "Alice", age = 30 }
+            let c = Person { name = "Bob", age = 25 }
+            equals(a, b) && !equals(a, c)
+          }
+        }
+        """);
+    boolean result = invokeMain(clazz);
+    assertThat(result).isTrue();
+  }
+
+  @Test @Disabled("Derive not implemented — needs comptime functions + derive runtime bootstrap")
+  void derive_toString_struct() throws Exception {
+    var clazz = compile("""
+        Main {
+          use std/ToString,
+
+          type Person = { name: String, age: Int },
+          ..ToString.derive[Person](),
+
+          main = fn(): String -> {
+            let p = Person { name = "Alice", age = 30 }
+            toString(p)
+          }
+        }
+        """);
+    String result = invokeMain(clazz);
+    assertThat(result).contains("name").contains("Alice").contains("age").contains("30");
+  }
+
+  @Test @Disabled("Derive not implemented — needs comptime functions + derive runtime bootstrap")
+  void derive_eq_sumType() throws Exception {
+    var clazz = compile("""
+        Main {
+          use std/Eq,
+
+          type Shape = | Circle(Int) | Rect(Int, Int),
+          ..Eq.derive[Shape](),
+
+          main = fn(): Boolean -> {
+            let a = Circle(5)
+            let b = Circle(5)
+            let c = Rect(3, 4)
+            equals(a, b) && !equals(a, c)
+          }
+        }
+        """);
+    boolean result = invokeMain(clazz);
+    assertThat(result).isTrue();
+  }
+
+  @Test @Disabled("Derive not implemented — needs comptime functions + derive runtime bootstrap")
+  void derive_multiple_traits() throws Exception {
+    var clazz = compile("""
+        Main {
+          use std/Eq,
+          use std/ToString,
+
+          type Point = { x: Int, y: Int },
+          ..Eq.derive[Point](),
+          ..ToString.derive[Point](),
+
+          main = fn(): String -> {
+            let a = Point { x = 1, y = 2 }
+            let b = Point { x = 1, y = 2 }
+            if equals(a, b) toString(a) else "not equal"
+          }
+        }
+        """);
+    String result = invokeMain(clazz);
+    assertThat(result).contains("x").contains("1").contains("y").contains("2");
+  }
+
+  @Test @Disabled("Derive not implemented — needs comptime functions + derive runtime bootstrap")
+  void derive_eq_genericType() throws Exception {
+    // Generic type: derived equals takes an explicit Eq instance for the type parameter
+    var clazz = compile("""
+        Main {
+          use std/Eq,
+
+          type Box[A] = { value: A },
+          ..Eq.derive[Box](),
+
+          main = fn(): Boolean -> {
+            let a = Box { value = 42 }
+            let b = Box { value = 42 }
+            let c = Box { value = 99 }
+            equals(Int, a, b) && !equals(Int, a, c)
+          }
+        }
+        """);
+    boolean result = invokeMain(clazz);
+    assertThat(result).isTrue();
+  }
+
+  @Test @Disabled("Derive not implemented — needs comptime functions + derive runtime bootstrap")
+  void derive_error_fieldTypeMissingTrait() throws Exception {
+    // Bytes module doesn't have equals — should fail to derive Eq
+    var ex = assertThrows(CompilationException.class, () -> compile("""
+        Main {
+          use std/Eq,
+
+          type Photo = { name: String, data: Array[Int] },
+          ..Eq.derive[Photo](),
+
+          main = fn(): Boolean -> false
+        }
+        """));
+    assertThat(ex.getMessage()).containsAnyOf("derive", "equals", "Array");
+  }
+
+  @Test @Disabled("Derive not implemented — needs comptime functions + derive runtime bootstrap")
+  void derive_error_conflictWithHandWritten() throws Exception {
+    // Module has hand-written equals AND derives Eq — should be duplicate field error
+    var ex = assertThrows(CompilationException.class, () -> compile("""
+        Main {
+          use std/Eq,
+
+          type Point = { x: Int, y: Int },
+          equals = fn(a: Point, b: Point): Boolean -> a.x == b.x,
+          ..Eq.derive[Point](),
+
+          main = fn(): Boolean -> equals(Point { x = 1, y = 2 }, Point { x = 1, y = 3 })
+        }
+        """));
+    assertThat(ex.getMessage()).containsAnyOf("duplicate", "Duplicate", "conflict", "already");
   }
 }
