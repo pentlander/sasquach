@@ -30,6 +30,9 @@ public final class DeriveDispatch {
   public static final DirectMethodHandleDesc MHD_BOOTSTRAP = methodHandleDesc(
       DeriveDispatch.class, "bootstrap", MTD_BOOTSTRAP);
 
+  public static final DirectMethodHandleDesc MHD_BOOTSTRAP_SUM = methodHandleDesc(
+      DeriveDispatch.class, "bootstrapSum", MTD_BOOTSTRAP);
+
   public static CallSite bootstrap(Lookup caller, String name, MethodType type,
       Object[] args) throws Exception {
     int numFields = args.length / 2;
@@ -77,6 +80,74 @@ public final class DeriveDispatch {
             MethodType.methodType(int.class, MethodHandle[].class, MethodHandle[].class,
                 Object.class));
         yield MethodHandles.insertArguments(mh, 0, fieldGetters, traitFuncs);
+      }
+      default -> throw new IllegalArgumentException("Unknown derive function: " + name);
+    };
+
+    return new ConstantCallSite(bound.asType(type));
+  }
+
+  /**
+   * Bootstrap for sum type derives.
+   * <p>
+   * Args layout: [numVariants, variantClass0, variantName0, numFields0,
+   *               field0_0, provider0_0, ..., variantClass1, variantName1, numFields1, ...]
+   */
+  public static CallSite bootstrapSum(Lookup caller, String name, MethodType type,
+      Object[] args) throws Exception {
+    int numVariants = (int) args[0];
+    var loader = caller.lookupClass().getClassLoader();
+
+    var variantClasses = new Class<?>[numVariants];
+    var variantNames = new String[numVariants];
+    var variantFieldGetters = new MethodHandle[numVariants][];
+    var variantTraitFuncs = new MethodHandle[numVariants][];
+    var variantFieldNames = new String[numVariants][];
+
+    int idx = 1;
+    for (int v = 0; v < numVariants; v++) {
+      variantClasses[v] = (Class<?>) args[idx++];
+      variantNames[v] = (String) args[idx++];
+      int numFields = (int) args[idx++];
+
+      variantFieldGetters[v] = new MethodHandle[numFields];
+      variantTraitFuncs[v] = new MethodHandle[numFields];
+      variantFieldNames[v] = new String[numFields];
+
+      for (int f = 0; f < numFields; f++) {
+        var fieldName = (String) args[idx++];
+        var providerModule = (String) args[idx++];
+        variantFieldNames[v][f] = fieldName;
+
+        var field = variantClasses[v].getField(fieldName);
+        variantFieldGetters[v][f] = caller.findGetter(variantClasses[v], fieldName, field.getType())
+            .asType(MethodType.methodType(Object.class, Object.class));
+        variantTraitFuncs[v][f] = resolveTraitFunc(name, providerModule, loader);
+      }
+    }
+
+    var implLookup = MethodHandles.lookup();
+    var bound = switch (name) {
+      case "equals" -> {
+        var mh = implLookup.findStatic(DeriveDispatch.class, "sumEqualsImpl",
+            MethodType.methodType(boolean.class, Class[].class, MethodHandle[][].class,
+                MethodHandle[][].class, Object.class, Object.class));
+        yield MethodHandles.insertArguments(mh, 0,
+            variantClasses, variantFieldGetters, variantTraitFuncs);
+      }
+      case "toString" -> {
+        var mh = implLookup.findStatic(DeriveDispatch.class, "sumToStringImpl",
+            MethodType.methodType(String.class, Class[].class, String[].class,
+                String[][].class, MethodHandle[][].class, MethodHandle[][].class, Object.class));
+        yield MethodHandles.insertArguments(mh, 0,
+            variantClasses, variantNames, variantFieldNames, variantFieldGetters, variantTraitFuncs);
+      }
+      case "hashCode" -> {
+        var mh = implLookup.findStatic(DeriveDispatch.class, "sumHashCodeImpl",
+            MethodType.methodType(int.class, Class[].class, MethodHandle[][].class,
+                MethodHandle[][].class, Object.class));
+        yield MethodHandles.insertArguments(mh, 0,
+            variantClasses, variantFieldGetters, variantTraitFuncs);
       }
       default -> throw new IllegalArgumentException("Unknown derive function: " + name);
     };
@@ -151,6 +222,72 @@ public final class DeriveDispatch {
     int result = 1;
     for (int i = 0; i < fieldGetters.length; i++) {
       result = result * 31 + (int) traitHash[i].invokeExact(fieldGetters[i].invoke(value));
+    }
+    return result;
+  }
+
+  // --- Sum type impl methods ---
+
+  private static int variantIndex(Class<?>[] variantClasses, Object value) {
+    var clazz = value.getClass();
+    for (int i = 0; i < variantClasses.length; i++) {
+      if (variantClasses[i] == clazz) return i;
+    }
+    throw new IllegalArgumentException("Unknown variant class: " + clazz.getName());
+  }
+
+  public static boolean sumEqualsImpl(Class<?>[] variantClasses,
+      MethodHandle[][] variantFieldGetters, MethodHandle[][] variantTraitEquals,
+      Object a, Object b) throws Throwable {
+    if (a == b) return true;
+    if (a == null || b == null) return false;
+    if (a.getClass() != b.getClass()) return false;
+
+    int v = variantIndex(variantClasses, a);
+    var getters = variantFieldGetters[v];
+    var traits = variantTraitEquals[v];
+    for (int i = 0; i < getters.length; i++) {
+      if (!(boolean) traits[i].invokeExact(getters[i].invoke(a), getters[i].invoke(b))) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  public static String sumToStringImpl(Class<?>[] variantClasses, String[] variantNames,
+      String[][] variantFieldNames, MethodHandle[][] variantFieldGetters,
+      MethodHandle[][] variantTraitToString, Object value) throws Throwable {
+    int v = variantIndex(variantClasses, value);
+    var fieldNames = variantFieldNames[v];
+    var getters = variantFieldGetters[v];
+    var traits = variantTraitToString[v];
+
+    if (fieldNames.length == 0) {
+      // Singleton variant
+      return variantNames[v];
+    }
+
+    var sb = new StringBuilder(variantNames[v]);
+    sb.append("(");
+    for (int i = 0; i < getters.length; i++) {
+      if (i > 0) sb.append(", ");
+      sb.append((String) traits[i].invokeExact(getters[i].invoke(value)));
+    }
+    sb.append(")");
+    return sb.toString();
+  }
+
+  public static int sumHashCodeImpl(Class<?>[] variantClasses,
+      MethodHandle[][] variantFieldGetters, MethodHandle[][] variantTraitHash,
+      Object value) throws Throwable {
+    int v = variantIndex(variantClasses, value);
+    var getters = variantFieldGetters[v];
+    var traits = variantTraitHash[v];
+
+    // Mix in variant ordinal so different variants with same field values hash differently
+    int result = v;
+    for (int i = 0; i < getters.length; i++) {
+      result = result * 31 + (int) traits[i].invokeExact(getters[i].invoke(value));
     }
     return result;
   }

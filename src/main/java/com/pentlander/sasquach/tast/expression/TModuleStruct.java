@@ -6,12 +6,12 @@ import com.pentlander.sasquach.Range;
 import com.pentlander.sasquach.SourcePath;
 import com.pentlander.sasquach.name.QualifiedModuleName;
 import com.pentlander.sasquach.name.UnqualifiedName;
-
 import com.pentlander.sasquach.tast.TNamedFunction;
 import com.pentlander.sasquach.type.FunctionType;
 import com.pentlander.sasquach.type.StructType;
 import com.pentlander.sasquach.type.Type;
 import io.soabase.recordbuilder.core.RecordBuilder;
+import java.lang.constant.ClassDesc;
 import java.util.LinkedHashMap;
 import java.util.List;
 
@@ -25,7 +25,7 @@ public record TModuleStruct(QualifiedModuleName name, List<TypeDef> typeDefs,
     requireNonNull(typeDefs);
     requireNonNull(fields, "fields");
     requireNonNull(functions, "functions");
-    derivedFunctions = derivedFunctions != null ? derivedFunctions : List.of();
+    requireNonNull(derivedFunctions);
     requireNonNull(range, "range");
   }
 
@@ -45,14 +45,36 @@ public record TModuleStruct(QualifiedModuleName name, List<TypeDef> typeDefs,
    * A function derived via {@code ..Trait.derive[T]()} spread.
    * Contains all info needed for codegen to emit invokedynamic.
    *
-   * @param traitName the trait being derived (e.g. "Eq", "ToString")
-   * @param functionName the produced function name (e.g. "equals", "toString")
-   * @param functionType the function type with concrete types (e.g. fn(Person, Person) -> Boolean)
-   * @param targetType the type being derived for
-   * @param fieldNames field names of the target struct type
-   * @param providerModules module providing each field's trait impl (e.g. std/Int, main/Main)
+   * @param functionName the produced function name (e.g. equals, toString)
+   * @param functionType the function type with concrete types (e.g. fn(Shape, Shape) -> Boolean)
+   * @param deriveTarget struct or sum type target with per-variant field info
    */
-  public record DerivedFunc(String traitName, UnqualifiedName functionName,
-                            FunctionType functionType, Type targetType,
-                            String[] fieldNames, QualifiedModuleName[] providerModules) {}
+  public record DerivedFunc(UnqualifiedName functionName,
+                            FunctionType functionType,
+                            DeriveTarget deriveTarget) {}
+
+  /** Target type info for derive codegen. */
+  public sealed interface DeriveTarget {
+    /** Derive for a plain struct type. */
+    record StructTarget(Type targetType,
+                        List<UnqualifiedName> fieldNames,
+                        List<QualifiedModuleName> providerModules) implements DeriveTarget {}
+
+    /** Derive for a sum type — per-variant field info. */
+    record SumTarget(Type targetType,
+                     List<VariantDeriveInfo> variants) implements DeriveTarget {}
+  }
+
+  /**
+   * Per-variant info for sum type derives.
+   *
+   * @param variantClassDesc the JVM class of the variant
+   * @param variantName the variant name (e.g. Circle, Rect)
+   * @param fieldNames field names (empty for singletons)
+   * @param providerModules provider module for each field
+   */
+  public record VariantDeriveInfo(ClassDesc variantClassDesc,
+                                  UnqualifiedName variantName,
+                                  List<UnqualifiedName> fieldNames,
+                                  List<QualifiedModuleName> providerModules) {}
 }

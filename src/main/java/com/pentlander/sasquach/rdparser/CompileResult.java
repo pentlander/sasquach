@@ -1,9 +1,10 @@
 package com.pentlander.sasquach.rdparser;
 
 import com.pentlander.sasquach.RangedErrorList;
+import org.jspecify.annotations.Nullable;
 
-public record CompileResult<T>(T item, RangedErrorList errors) {
-  public static <T> CompileResult<T> of(T item, RangedErrorList errors) {
+public record CompileResult<T extends @Nullable Object>(T item, RangedErrorList errors) {
+  public static <T extends @Nullable Object> CompileResult<T> of(@Nullable T item, RangedErrorList errors) {
     return new CompileResult<>(item, errors);
   }
 

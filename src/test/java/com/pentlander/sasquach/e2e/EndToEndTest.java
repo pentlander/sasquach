@@ -1446,9 +1446,9 @@ public class EndToEndTest extends BaseTest {
     assertThat(result).contains("name").contains("Alice").contains("age").contains("30");
   }
 
-  @Test @Disabled("Derive not implemented — needs comptime functions + derive runtime bootstrap")
+  @Test
   void derive_eq_sumType() throws Exception {
-    var clazz = compile("""
+    var clazz = compileWithStd("""
         Main {
           use std/Eq,
 
@@ -1465,6 +1465,65 @@ public class EndToEndTest extends BaseTest {
         """);
     boolean result = invokeMain(clazz);
     assertThat(result).isTrue();
+  }
+
+  @Test
+  void derive_toString_sumType() throws Exception {
+    var clazz = compileWithStd("""
+        Main {
+          use std/ToString,
+
+          type Shape = | Circle(Int) | Rect(Int, Int),
+          ..ToString.derive[Shape](),
+
+          main = fn(): String -> {
+            let c = Circle(5)
+            toString(c)
+          }
+        }
+        """);
+    String result = invokeMain(clazz);
+    assertThat(result).contains("Circle").contains("5");
+  }
+
+  @Test
+  void derive_eq_sumType_withSingleton() throws Exception {
+    var clazz = compileWithStd("""
+        Main {
+          use std/Eq,
+
+          type Option = | Some(Int) | None,
+          ..Eq.derive[Option](),
+
+          main = fn(): Boolean -> {
+            let a = Some(42)
+            let b = Some(42)
+            let c = None
+            let d = None
+            equals(a, b) && !equals(a, c) && equals(c, d)
+          }
+        }
+        """);
+    boolean result = invokeMain(clazz);
+    assertThat(result).isTrue();
+  }
+
+  @Test
+  void derive_toString_sumType_withSingleton() throws Exception {
+    var clazz = compileWithStd("""
+        Main {
+          use std/ToString,
+
+          type Color = | Red | Green | Blue,
+          ..ToString.derive[Color](),
+
+          main = fn(): String -> {
+            toString(Red)
+          }
+        }
+        """);
+    String result = invokeMain(clazz);
+    assertThat(result).isEqualTo("Red");
   }
 
   @Test
@@ -1582,7 +1641,7 @@ public class EndToEndTest extends BaseTest {
     assertThat(ex.getMessage()).contains("Point").containsAnyOf("equals", "does not support");
   }
 
-  @Test @Disabled("Derive not implemented — needs comptime functions + derive runtime bootstrap")
+  @Test @Disabled("Generic type derives not yet supported")
   void derive_eq_genericType() throws Exception {
     // Generic type: derived equals takes an explicit Eq instance for the type parameter
     var clazz = compile("""
@@ -1604,10 +1663,10 @@ public class EndToEndTest extends BaseTest {
     assertThat(result).isTrue();
   }
 
-  @Test @Disabled("Derive not implemented — needs comptime functions + derive runtime bootstrap")
+  @Test
   void derive_error_fieldTypeMissingTrait() throws Exception {
-    // Bytes module doesn't have equals — should fail to derive Eq
-    var ex = assertThrows(CompilationException.class, () -> compile("""
+    // Array doesn't have equals — should fail to derive Eq
+    var ex = assertThrows(CompilationException.class, () -> compileWithStd("""
         Main {
           use std/Eq,
 
@@ -1617,7 +1676,7 @@ public class EndToEndTest extends BaseTest {
           main = fn(): Boolean -> false
         }
         """));
-    assertThat(ex.getMessage()).containsAnyOf("derive", "equals", "Array");
+    assertThat(ex.getMessage()).contains("derive");
   }
 
   @Test

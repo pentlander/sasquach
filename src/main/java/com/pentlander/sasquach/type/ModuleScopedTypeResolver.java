@@ -29,7 +29,10 @@ import com.pentlander.sasquach.nameres.NameResolutionResult;
 import com.pentlander.sasquach.tast.TModuleDeclaration;
 import com.pentlander.sasquach.tast.TNamedFunction;
 import com.pentlander.sasquach.tast.expression.TModuleStruct;
+import com.pentlander.sasquach.tast.expression.TModuleStruct.DeriveTarget.StructTarget;
+import com.pentlander.sasquach.tast.expression.TModuleStruct.DeriveTarget.SumTarget;
 import com.pentlander.sasquach.tast.expression.TModuleStruct.TypeDef;
+import com.pentlander.sasquach.tast.expression.TModuleStruct.VariantDeriveInfo;
 import com.pentlander.sasquach.tast.expression.TModuleStructBuilder;
 import com.pentlander.sasquach.tast.expression.TStruct.TField;
 import com.pentlander.sasquach.type.ModuleScopedTypes.FuncCallType.LocalVar;
@@ -39,6 +42,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
+import java.util.SequencedMap;
 import org.jspecify.annotations.Nullable;
 
 public class ModuleScopedTypeResolver {
@@ -112,9 +116,9 @@ public class ModuleScopedTypeResolver {
     var derivedFunctions = new ArrayList<TModuleStruct.DerivedFunc>();
     struct.spreads().forEach(spreadExpr -> {
       var resolver = new MemberScopedTypeResolver(nameResolutionResult, modScopedTypes);
-      var result = resolver.checkSpreadExpression(spreadExpr);
-      errors.addAll(result.errors());
-      if (result.type() instanceof StructType spreadStructType) {
+      var spreadTypedExpr = resolver.checkSpreadExpression(spreadExpr);
+      errors.addAll(resolver.errors());
+      if (spreadTypedExpr.type() instanceof StructType spreadStructType) {
         // Detect derive pattern BEFORE merging — validation needs the pre-merge state
         var deriveFuncs = detectDeriveSpread(spreadExpr, spreadStructType, fieldTypes);
 
@@ -154,16 +158,14 @@ public class ModuleScopedTypeResolver {
    * Returns an empty list if not a derive pattern.
    */
   private List<TModuleStruct.DerivedFunc> detectDeriveSpread(Expression spreadExpr,
-      StructType spreadStructType, LinkedHashMap<UnqualifiedName, Type> inProgressFields) {
-    if (!(spreadExpr instanceof MemberFunctionCall mfc)) return List.of();
-    if (!mfc.functionId().name().toString().equals("derive")) return List.of();
-    if (mfc.typeArguments().isEmpty()) return List.of();
-
-    // Get trait module name from the struct expression (e.g. "Eq" from Eq.derive[Person]())
-    String traitName;
-    if (mfc.structExpression() instanceof VarReference vr) {
-      traitName = vr.name().toString();
-    } else {
+      StructType spreadStructType, SequencedMap<UnqualifiedName, Type> inProgressFields) {
+    if (!(spreadExpr instanceof MemberFunctionCall mfc) || !mfc.functionId()
+        .name()
+        .equals(DERIVE_NAME) || mfc.typeArguments().isEmpty()) {
+      return List.of();
+    }
+    // Verify the call target is a module reference (e.g. "Eq" from Eq.derive[Person]())
+    if (!(mfc.structExpression() instanceof VarReference)) {
       return List.of();
     }
 
@@ -177,39 +179,77 @@ public class ModuleScopedTypeResolver {
       default -> resolvedTargetType;
     };
 
-    // Get field info from the target type
-    if (!(targetType instanceof StructType targetStructType)) {
-      // TODO: handle sum types in the future
-      return List.of();
-    }
-
-    var memberTypes = targetStructType.memberTypes();
-    var fieldNames = memberTypes.keySet().stream()
-        .map(UnqualifiedName::toString)
-        .toArray(String[]::new);
-
     // For each field, determine the provider module that has the trait function.
     // Validate at compile time that every field's type has the required function.
-    var traitFuncNames = spreadStructType.memberTypes().keySet().stream().toList();
+    var traitFuncNames = List.copyOf(spreadStructType.memberTypes().keySet());
 
-    var providerModules = new QualifiedModuleName[fieldNames.length];
-    var fieldTypes = memberTypes.values().toArray(Type[]::new);
-    for (int i = 0; i < fieldNames.length; i++) {
-      var provider = getProviderModule(fieldTypes[i], traitFuncNames,
-          inProgressFields, spreadExpr.range());
-      if (provider == null) return List.of(); // error already reported
-      providerModules[i] = provider;
-    }
+    // Build derive target based on the resolved type
+    var deriveTarget = switch (targetType) {
+      case StructType targetStructType -> resolveStructTarget(
+          targetStructType, traitFuncNames, inProgressFields, spreadExpr.range());
+      case SumType sumType -> resolveSumTarget(
+          sumType, traitFuncNames, inProgressFields, spreadExpr.range());
+      default -> {
+        errors.add(new BasicError(
+            "Cannot derive for type '%s' — only struct and sum types are supported"
+                .formatted(targetType.toPrettyString()),
+            spreadExpr.range()));
+        yield null;
+      }
+    };
+
+    if (deriveTarget == null) return List.of();
 
     // Create a DerivedFunc for each function in the spread struct type
     var result = new ArrayList<TModuleStruct.DerivedFunc>();
     for (var entry : spreadStructType.memberTypes().entrySet()) {
       if (entry.getValue() instanceof FunctionType ft) {
-        result.add(new TModuleStruct.DerivedFunc(
-            traitName, entry.getKey(), ft, targetType, fieldNames, providerModules));
+        result.add(new TModuleStruct.DerivedFunc(entry.getKey(), ft, deriveTarget));
       }
     }
     return result;
+  }
+
+  private @Nullable StructTarget resolveStructTarget(StructType targetStructType,
+      List<UnqualifiedName> traitFuncNames,
+      SequencedMap<UnqualifiedName, Type> inProgressFields, Range range) {
+    var memberTypes = targetStructType.memberTypes();
+    var providerModules = new ArrayList<QualifiedModuleName>(memberTypes.size());
+    for (Type type : memberTypes.values()) {
+      var provider = resolveProviderModule(type, traitFuncNames, inProgressFields, range);
+      if (provider == null) return null;
+      providerModules.add(provider);
+    }
+    return new StructTarget(targetStructType, List.copyOf(memberTypes.keySet()), List.copyOf(providerModules));
+  }
+
+  private @Nullable SumTarget resolveSumTarget(SumType sumType,
+      List<UnqualifiedName> traitFuncNames,
+      SequencedMap<UnqualifiedName, Type> inProgressFields, Range range) {
+    var variants = new ArrayList<VariantDeriveInfo>();
+    for (var variantType : sumType.types()) {
+      var variantClassDesc = variantType.internalClassDesc();
+      var variantName = new UnqualifiedName(variantType.name().simpleName().toString());
+      switch (variantType) {
+        case StructType structVariant -> {
+          var memberTypes = structVariant.memberTypes();
+          var providerModules = new ArrayList<QualifiedModuleName>(memberTypes.size());
+          for (Type type : memberTypes.values()) {
+            var provider = resolveProviderModule(type, traitFuncNames, inProgressFields, range);
+            if (provider == null) return null;
+            providerModules.add(provider);
+          }
+          variants.add(new VariantDeriveInfo(variantClassDesc, variantName,
+              List.copyOf(memberTypes.keySet()), List.copyOf(providerModules)));
+        }
+        case SingletonType _ -> variants.add(new VariantDeriveInfo(
+            variantClassDesc,
+            variantName,
+            List.of(),
+            List.of()));
+      }
+    }
+    return new SumTarget(sumType, variants);
   }
 
   /**
@@ -219,11 +259,12 @@ public class ModuleScopedTypeResolver {
    * Validates that the module actually has the required trait functions.
    * Returns null and reports an error if the type doesn't support the trait.
    */
+  private static final UnqualifiedName DERIVE_NAME = new UnqualifiedName("derive");
   private static final PackageName STD_PACKAGE = new PackageName("std");
 
   @Nullable
-  private QualifiedModuleName getProviderModule(Type type, List<UnqualifiedName> traitFuncNames,
-      LinkedHashMap<UnqualifiedName, Type> inProgressFields, Range range) {
+  private QualifiedModuleName resolveProviderModule(Type type, List<UnqualifiedName> traitFuncNames,
+      SequencedMap<UnqualifiedName, Type> inProgressFields, Range range) {
     // Unwrap named type wrappers
     var unwrapped = switch (type) {
       case ResolvedModuleNamedType rmt -> rmt.type();

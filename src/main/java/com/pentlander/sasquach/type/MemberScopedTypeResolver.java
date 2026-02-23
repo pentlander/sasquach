@@ -1,13 +1,11 @@
 package com.pentlander.sasquach.type;
 
 import static com.pentlander.sasquach.Preconditions.checkNotInstanceOf;
-import static com.pentlander.sasquach.Util.concat;
 import static com.pentlander.sasquach.Util.toSeqMap;
 import static com.pentlander.sasquach.type.Types.reify;
 import static java.util.Objects.requireNonNull;
 import static java.util.function.Function.identity;
 import static java.util.stream.Collectors.joining;
-import static java.util.stream.Collectors.toCollection;
 import static java.util.stream.Collectors.toList;
 import static java.util.stream.Collectors.toMap;
 
@@ -26,19 +24,18 @@ import com.pentlander.sasquach.ast.Pattern;
 import com.pentlander.sasquach.ast.Pattern.VariantStruct;
 import com.pentlander.sasquach.ast.Pattern.VariantTuple;
 import com.pentlander.sasquach.ast.expression.*;
-import com.pentlander.sasquach.ast.typenode.TypeNode;
 import com.pentlander.sasquach.ast.expression.BinaryExpression.BooleanExpression;
 import com.pentlander.sasquach.ast.expression.BinaryExpression.CompareExpression;
 import com.pentlander.sasquach.ast.expression.BinaryExpression.MathExpression;
 import com.pentlander.sasquach.ast.expression.Struct.Field;
 import com.pentlander.sasquach.ast.id.Id;
+import com.pentlander.sasquach.ast.typenode.TypeNode;
 import com.pentlander.sasquach.name.QualifiedModuleName;
 import com.pentlander.sasquach.name.UnqualifiedName;
 import com.pentlander.sasquach.name.UnqualifiedTypeName;
 import com.pentlander.sasquach.nameres.NameResolutionResult;
 import com.pentlander.sasquach.tast.TBranch;
 import com.pentlander.sasquach.tast.TFunctionParameter;
-
 import com.pentlander.sasquach.tast.TFunctionSignature;
 import com.pentlander.sasquach.tast.TNamedFunction;
 import com.pentlander.sasquach.tast.TPattern.TSingleton;
@@ -67,13 +64,10 @@ import java.lang.reflect.Constructor;
 import java.lang.reflect.Executable;
 import java.lang.reflect.GenericArrayType;
 import java.lang.reflect.GenericDeclaration;
-import java.lang.reflect.Modifier;
 import java.lang.reflect.WildcardType;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collection;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -126,20 +120,15 @@ public class MemberScopedTypeResolver {
     return TypeResolutionResult.ofTypedMember(typedField, errors());
   }
 
-  public SpreadResult checkSpreadExpression(Expression expression) {
+  public TypedExpression checkSpreadExpression(Expression expression) {
     nodeResolving = expression;
     var typedExpr = infer(expression);
-    if (!(typedExpr.type() instanceof StructType structType)) {
-      addError(expression, new TypeMismatchError(
+    if (!(typedExpr.type() instanceof StructType)) {
+      return addError(expression, new TypeMismatchError(
           "Expected spread expression to be type struct, found: '%s'".formatted(
               typedExpr.type().toPrettyString()), expression.range()));
-      return new SpreadResult(null, errors());
     }
-    return new SpreadResult(structType, errors());
-  }
-
-  public record SpreadResult(@Nullable StructType type, RangedErrorList errors) {
-    public @Nullable Type getType() { return type; }
+    return typedExpr;
   }
 
   private void checkUnresolvedTypeVars() {

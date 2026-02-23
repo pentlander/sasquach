@@ -407,17 +407,15 @@ class ClassGenerator {
       TModuleStruct.DerivedFunc derived) {
     var funcType = derived.functionType();
     var funcName = derived.functionName().toString();
-    var fieldNames = derived.fieldNames();
-    var providers = derived.providerModules();
 
-    // Bootstrap args: [fieldName0, ..., fieldNameN, provider0, ..., providerN]
-    var bootstrapArgs = new ConstantDesc[fieldNames.length + providers.length];
-    for (int i = 0; i < fieldNames.length; i++) {
-      bootstrapArgs[i] = fieldNames[i];
-    }
-    for (int i = 0; i < providers.length; i++) {
-      bootstrapArgs[fieldNames.length + i] = providers[i].toString();
-    }
+    var bootstrapDesc = switch (derived.deriveTarget()) {
+      case TModuleStruct.DeriveTarget.StructTarget _ -> DeriveDispatch.MHD_BOOTSTRAP;
+      case TModuleStruct.DeriveTarget.SumTarget _ -> DeriveDispatch.MHD_BOOTSTRAP_SUM;
+    };
+    var bootstrapArgs = switch (derived.deriveTarget()) {
+      case TModuleStruct.DeriveTarget.StructTarget st -> structBootstrapArgs(st);
+      case TModuleStruct.DeriveTarget.SumTarget st -> sumBootstrapArgs(st);
+    };
 
     clb.withMethodBody(funcName, funcType.functionTypeDesc(),
         ClassFile.ACC_PUBLIC + ClassFile.ACC_FINAL,
@@ -430,7 +428,7 @@ class ClassGenerator {
 
           // invokedynamic to DeriveDispatch.bootstrap
           var callSiteDesc = DynamicCallSiteDesc.of(
-              DeriveDispatch.MHD_BOOTSTRAP,
+              bootstrapDesc,
               funcName,
               funcType.functionTypeDesc()).withArgs(bootstrapArgs);
           cob.invokedynamic(callSiteDesc);
@@ -438,6 +436,39 @@ class ClassGenerator {
           // Return the result
           cob.return_(TypeKind.from(funcType.returnType().classDesc()));
         });
+  }
+
+  private static ConstantDesc[] structBootstrapArgs(TModuleStruct.DeriveTarget.StructTarget st) {
+    var fieldNames = st.fieldNames();
+    var providers = st.providerModules();
+    var args = new ConstantDesc[fieldNames.size() + providers.size()];
+    for (int i = 0; i < fieldNames.size(); i++) {
+      args[i] = fieldNames.get(i).toString();
+    }
+    for (int i = 0; i < providers.size(); i++) {
+      args[fieldNames.size() + i] = providers.get(i).toString();
+    }
+    return args;
+  }
+
+  /**
+   * Sum type bootstrap args layout:
+   * [numVariants, variantClass0, numFields0, field0_0, provider0_0, ..., variantClass1, ...]
+   */
+  private static ConstantDesc[] sumBootstrapArgs(TModuleStruct.DeriveTarget.SumTarget st) {
+    var variants = st.variants();
+    var argList = new ArrayList<ConstantDesc>();
+    argList.add(variants.size());
+    for (var variant : variants) {
+      argList.add(variant.variantClassDesc());
+      argList.add(variant.variantName().toString());
+      argList.add(variant.fieldNames().size());
+      for (int i = 0; i < variant.fieldNames().size(); i++) {
+        argList.add(variant.fieldNames().get(i).toString());
+        argList.add(variant.providerModules().get(i).toString());
+      }
+    }
+    return argList.toArray(ConstantDesc[]::new);
   }
 
   private void generateStaticInstance(ClassBuilder clb, ClassDesc fieldClassDesc, ClassDesc ownerClassDesc,
