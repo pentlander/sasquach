@@ -722,7 +722,7 @@ public class MemberScopedTypeResolver {
       var typedFuncArgs = checkFuncArgs(name, args, funcType.parameters(), range);
       return new TBasicFunctionCall(TCallTarget.struct(structExpr),
           structFuncCall.functionId().name(),
-          funcType, // TODO I think this needs to be the unconverted type. Add a test
+          funcType,
           typedFuncArgs,
           typeUnifier.resolve(funcType.returnType()),
           range);

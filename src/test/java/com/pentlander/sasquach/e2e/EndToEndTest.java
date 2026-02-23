@@ -815,6 +815,25 @@ public class EndToEndTest extends BaseTest {
   }
 
   @Test
+  void memberFuncCall_onGenericStruct() throws Exception {
+    // Tests calling a function field on a struct with universal type params.
+    // The funcType passed to TBasicFunctionCall should have concrete types after conversion.
+    // Related to TODO at MemberScopedTypeResolver:725
+    var clazz = compile("""
+        Main {
+          type Wrapper[A] = { value: A, get: fn() -> A },
+
+          main = fn(): Int -> {
+            let w: Wrapper[Int] = Wrapper { value = 42, get = fn(): Int -> 42 }
+            w.get()
+          }
+        }
+        """);
+    int result = invokeMain(clazz);
+    assertThat(result).isEqualTo(42);
+  }
+
+  @Test
   void twoGenericCalls_differentTypes() throws Exception {
     var clazz = compile("""
         Main {
