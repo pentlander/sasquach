@@ -3,6 +3,8 @@ package com.pentlander.sasquach.type;
 import static java.util.Objects.requireNonNull;
 
 import com.pentlander.sasquach.BasicError;
+import com.pentlander.sasquach.PackageName;
+import com.pentlander.sasquach.Range;
 import com.pentlander.sasquach.RangedErrorList;
 import com.pentlander.sasquach.RangedErrorList.Builder;
 import com.pentlander.sasquach.ast.ModuleDeclaration;
@@ -13,6 +15,7 @@ import com.pentlander.sasquach.ast.expression.MemberFunctionCall;
 import com.pentlander.sasquach.ast.expression.NamedFunction;
 import com.pentlander.sasquach.ast.expression.VarReference;
 import com.pentlander.sasquach.name.QualifiedModuleName;
+import com.pentlander.sasquach.name.QualifiedTypeName;
 import com.pentlander.sasquach.name.StructName;
 import com.pentlander.sasquach.name.StructName.SyntheticName;
 import com.pentlander.sasquach.name.UnqualifiedName;
@@ -112,16 +115,26 @@ public class ModuleScopedTypeResolver {
       var result = resolver.checkSpreadExpression(spreadExpr);
       errors.addAll(result.errors());
       if (result.type() instanceof StructType spreadStructType) {
+        // Detect derive pattern BEFORE merging — validation needs the pre-merge state
+        var deriveFuncs = detectDeriveSpread(spreadExpr, spreadStructType, fieldTypes);
+        boolean isDerive = !deriveFuncs.isEmpty();
+
         for (var entry : spreadStructType.memberTypes().entrySet()) {
           var existing = fieldTypes.put(entry.getKey(), entry.getValue());
           if (existing != null) {
-            errors.add(new BasicError(
-                "Duplicate field '%s' — already defined in module".formatted(entry.getKey()),
-                spreadExpr.range()));
+            // Derive-on-derive duplicates are fine (e.g. equals for Point then
+            // equals for Line). But derive-on-handwritten IS an error.
+            boolean existingFromPriorDerive = derivedFunctions.stream()
+                .anyMatch(df -> df.functionName().equals(entry.getKey()));
+            if (!isDerive || !existingFromPriorDerive) {
+              errors.add(new BasicError(
+                  "Duplicate field '%s' — already defined in module".formatted(entry.getKey()),
+                  spreadExpr.range()));
+            }
           }
         }
-        // Detect derive pattern: ..Module.derive[T]()
-        derivedFunctions.addAll(detectDeriveSpread(spreadExpr, spreadStructType));
+
+        derivedFunctions.addAll(deriveFuncs);
       }
     });
 
@@ -148,7 +161,7 @@ public class ModuleScopedTypeResolver {
    * Returns an empty list if not a derive pattern.
    */
   private List<TModuleStruct.DerivedFunc> detectDeriveSpread(Expression spreadExpr,
-      StructType spreadStructType) {
+      StructType spreadStructType, LinkedHashMap<UnqualifiedName, Type> inProgressFields) {
     if (!(spreadExpr instanceof MemberFunctionCall mfc)) return List.of();
     if (!mfc.functionId().name().toString().equals("derive")) return List.of();
     if (mfc.typeArguments().isEmpty()) return List.of();
@@ -182,15 +195,99 @@ public class ModuleScopedTypeResolver {
         .map(UnqualifiedName::toString)
         .toArray(String[]::new);
 
+    // For each field, determine the provider module that has the trait function.
+    // Validate at compile time that every field's type has the required function.
+    var traitFuncNames = spreadStructType.memberTypes().keySet().stream()
+        .map(UnqualifiedName::toString)
+        .toList();
+
+    var providerModules = new QualifiedModuleName[fieldNames.length];
+    var fieldTypes = memberTypes.values().toArray(Type[]::new);
+    for (int i = 0; i < fieldNames.length; i++) {
+      var provider = getProviderModule(fieldTypes[i], traitFuncNames,
+          inProgressFields, spreadExpr.range());
+      if (provider == null) return List.of(); // error already reported
+      providerModules[i] = provider;
+    }
+
     // Create a DerivedFunc for each function in the spread struct type
     var result = new ArrayList<TModuleStruct.DerivedFunc>();
     for (var entry : spreadStructType.memberTypes().entrySet()) {
       if (entry.getValue() instanceof FunctionType ft) {
         result.add(new TModuleStruct.DerivedFunc(
-            traitName, entry.getKey(), ft, targetType, fieldNames));
+            traitName, entry.getKey(), ft, targetType, fieldNames, providerModules));
       }
     }
     return result;
+  }
+
+  /**
+   * Get the module class name that provides the trait functions for a given type.
+   * For builtins (Int, String, etc.), returns their std module (e.g. "std/Int").
+   * For named struct types, returns the parent module (e.g. "main/Geometry" for Geometry.Point).
+   * Validates that the module actually has the required trait functions.
+   * Returns null and reports an error if the type doesn't support the trait.
+   */
+  private static final PackageName STD_PACKAGE = new PackageName("std");
+
+  @Nullable
+  private QualifiedModuleName getProviderModule(Type type, List<String> traitFuncNames,
+      LinkedHashMap<UnqualifiedName, Type> inProgressFields, Range range) {
+    // Unwrap named type wrappers
+    var unwrapped = switch (type) {
+      case ResolvedModuleNamedType rmt -> rmt.type();
+      case ResolvedLocalNamedType rlt -> rlt.type();
+      default -> type;
+    };
+    var moduleName = switch (unwrapped) {
+      case BuiltinType bt -> switch (bt) {
+        case INT -> new QualifiedModuleName(STD_PACKAGE, "Int");
+        case LONG -> new QualifiedModuleName(STD_PACKAGE, "Long");
+        case FLOAT -> new QualifiedModuleName(STD_PACKAGE, "Float");
+        case DOUBLE -> new QualifiedModuleName(STD_PACKAGE, "Double");
+        case BOOLEAN -> new QualifiedModuleName(STD_PACKAGE, "Boolean");
+        case STRING -> new QualifiedModuleName(STD_PACKAGE, "String");
+        case CHAR -> new QualifiedModuleName(STD_PACKAGE, "Char");
+        case SHORT -> new QualifiedModuleName(STD_PACKAGE, "Short");
+        case BYTE -> new QualifiedModuleName(STD_PACKAGE, "Byte");
+        case VOID -> (QualifiedModuleName) null;
+      };
+      case StructType st when st.name() instanceof QualifiedTypeName qtn ->
+          qtn.qualifiedModuleName();
+      default -> null;
+    };
+
+    if (moduleName == null) {
+      errors.add(new BasicError(
+          "Cannot derive for field of type '%s' — no module provides the required functions"
+              .formatted(unwrapped.toPrettyString()),
+          range));
+      return null;
+    }
+
+    // Validate the provider module has all the required trait functions.
+    // For the current module, check the in-progress fields (resolves ordering
+    // within a single module, e.g. derive Point before derive Line).
+    StructType moduleType;
+    if (moduleName.equals(moduleDecl.name())) {
+      moduleType = new StructType(moduleDecl.name().toQualifiedTypeName(), inProgressFields);
+    } else {
+      moduleType = moduleTypeProvider.getModuleType(moduleName);
+    }
+    if (moduleType != null) {
+      for (var funcName : traitFuncNames) {
+        var ft = moduleType.fieldType(new UnqualifiedName(funcName));
+        if (!(ft instanceof FunctionType)) {
+              errors.add(new BasicError(
+              "Type '%s' does not support '%s' — module '%s' has no '%s' function"
+                  .formatted(unwrapped.toPrettyString(), funcName, moduleName, funcName),
+              range));
+          return null;
+        }
+      }
+    }
+
+    return moduleName;
   }
 
   public TypeResolutionResult resolveFunctions() {

@@ -408,11 +408,15 @@ class ClassGenerator {
     var funcType = derived.functionType();
     var funcName = derived.functionName().toString();
     var fieldNames = derived.fieldNames();
+    var providers = derived.providerModules();
 
-    // Bootstrap args: just field names
-    var bootstrapArgs = new ConstantDesc[fieldNames.length];
+    // Bootstrap args: [fieldName0, ..., fieldNameN, provider0, ..., providerN]
+    var bootstrapArgs = new ConstantDesc[fieldNames.length + providers.length];
     for (int i = 0; i < fieldNames.length; i++) {
       bootstrapArgs[i] = fieldNames[i];
+    }
+    for (int i = 0; i < providers.length; i++) {
+      bootstrapArgs[fieldNames.length + i] = providers[i].toString();
     }
 
     clb.withMethodBody(funcName, funcType.functionTypeDesc(),

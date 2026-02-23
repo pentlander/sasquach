@@ -4,6 +4,8 @@ Int {
 
   equals = fn(a: Int, b: Int): Boolean -> a == b,
 
+  hashCode = fn(val: Int): Int -> Integer#hashCode(val),
+
   parse = fn(str: String): Int -> Integer#parseInt(str),
 
   toString = fn(int: Int): String -> Integer#toString(int),
@@ -16,7 +18,19 @@ Char {
 
   equals = fn(a: Char, b: Char): Boolean -> a == b,
 
+  hashCode = fn(val: Char): Int -> Character#hashCode(val),
+
   toString = fn(ch: Char): String -> Character#toString(ch),
+}
+
+Boolean {
+  use foreign java/lang/Boolean,
+
+  equals = fn(a: Boolean, b: Boolean): Boolean -> a == b,
+
+  hashCode = fn(val: Boolean): Int -> Boolean#hashCode(val),
+
+  toString = fn(val: Boolean): String -> Boolean#toString(val),
 }
 
 String {

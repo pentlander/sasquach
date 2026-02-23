@@ -1489,6 +1489,70 @@ public class EndToEndTest extends BaseTest {
     assertThat(result).contains("x").contains("1").contains("y").contains("2");
   }
 
+  @Test
+  void derive_eq_nestedStruct() throws Exception {
+    var clazz = compileWithStd("""
+        Main {
+          use std/Eq,
+
+          type Point = { x: Int, y: Int },
+          ..Eq.derive[Point](),
+
+          type Line = { start: Point, end: Point },
+          ..Eq.derive[Line](),
+
+          main = fn(): Boolean -> {
+            let a = Line { start = Point { x = 1, y = 2 }, end = Point { x = 3, y = 4 } }
+            let b = Line { start = Point { x = 1, y = 2 }, end = Point { x = 3, y = 4 } }
+            let c = Line { start = Point { x = 1, y = 2 }, end = Point { x = 5, y = 6 } }
+            equals(a, b) && !equals(a, c)
+          }
+        }
+        """);
+    boolean result = invokeMain(clazz);
+    assertThat(result).isTrue();
+  }
+
+  @Test
+  void derive_toString_nestedStruct() throws Exception {
+    var clazz = compileWithStd("""
+        Main {
+          use std/ToString,
+
+          type Point = { x: Int, y: Int },
+          ..ToString.derive[Point](),
+
+          type Line = { start: Point, end: Point },
+          ..ToString.derive[Line](),
+
+          main = fn(): String -> {
+            let l = Line { start = Point { x = 1, y = 2 }, end = Point { x = 3, y = 4 } }
+            toString(l)
+          }
+        }
+        """);
+    String result = invokeMain(clazz);
+    assertThat(result).contains("start").contains("end").contains("x").contains("1");
+  }
+
+  @Test
+  void derive_error_missingTraitOnFieldType() throws Exception {
+    // Point doesn't derive Eq, so deriving Eq for Line should fail at compile time
+    var ex = assertThrows(CompilationException.class, () -> compileWithStd("""
+        Main {
+          use std/Eq,
+
+          type Point = { x: Int, y: Int },
+
+          type Line = { start: Point, end: Point },
+          ..Eq.derive[Line](),
+
+          main = fn(): Boolean -> true
+        }
+        """));
+    assertThat(ex.getMessage()).contains("Point").containsAnyOf("equals", "does not support");
+  }
+
   @Test @Disabled("Derive not implemented — needs comptime functions + derive runtime bootstrap")
   void derive_eq_genericType() throws Exception {
     // Generic type: derived equals takes an explicit Eq instance for the type parameter

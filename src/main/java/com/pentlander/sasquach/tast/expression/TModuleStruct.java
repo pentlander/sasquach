@@ -6,6 +6,7 @@ import com.pentlander.sasquach.Range;
 import com.pentlander.sasquach.SourcePath;
 import com.pentlander.sasquach.name.QualifiedModuleName;
 import com.pentlander.sasquach.name.UnqualifiedName;
+
 import com.pentlander.sasquach.tast.TNamedFunction;
 import com.pentlander.sasquach.type.FunctionType;
 import com.pentlander.sasquach.type.StructType;
@@ -49,8 +50,9 @@ public record TModuleStruct(QualifiedModuleName name, List<TypeDef> typeDefs,
    * @param functionType the function type with concrete types (e.g. fn(Person, Person) -> Boolean)
    * @param targetType the type being derived for
    * @param fieldNames field names of the target struct type
+   * @param providerModules module providing each field's trait impl (e.g. std/Int, main/Main)
    */
   public record DerivedFunc(String traitName, UnqualifiedName functionName,
                             FunctionType functionType, Type targetType,
-                            String[] fieldNames) {}
+                            String[] fieldNames, QualifiedModuleName[] providerModules) {}
 }
