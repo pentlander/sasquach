@@ -393,4 +393,136 @@ public class BasicsE2ETest extends BaseTest {
 
     assertThat(result).isEqualTo(actualResult);
   }
+
+  @Test @Disabled("EXPR_NEGATE not handled in AstBuilder.assertExpr")
+  void negateExpression() throws Exception {
+    var clazz = compile("""
+        Main {
+          main = fn(): Int -> -(5 + 3)
+        }
+        """);
+    int result = invokeMain(clazz);
+    assertThat(result).isEqualTo(-8);
+  }
+
+  @Test @Disabled("EXPR_NEGATE not handled in AstBuilder.assertExpr")
+  void negateLiteral() throws Exception {
+    var clazz = compile("""
+        Main {
+          main = fn(): Int -> -42
+        }
+        """);
+    int result = invokeMain(clazz);
+    assertThat(result).isEqualTo(-42);
+  }
+
+  @Test
+  void charLiteral() throws Exception {
+    var clazz = compile("""
+        Main {
+          main = fn(): Char -> 'a'
+        }
+        """);
+    char result = invokeMain(clazz);
+    assertThat(result).isEqualTo('a');
+  }
+
+  @Nested
+  class Blocks extends BaseTest {
+    @Test
+    void singleExpression() throws Exception {
+      var clazz = compile("""
+          Main {
+            main = fn(): Int -> { 42 }
+          }
+          """);
+      int result = invokeMain(clazz);
+      assertThat(result).isEqualTo(42);
+    }
+
+    @Test
+    void multipleLetBindings() throws Exception {
+      var clazz = compile("""
+          Main {
+            main = fn(): Int -> {
+              let a = 1
+              let b = 2
+              let c = 3
+              a + b + c
+            }
+          }
+          """);
+      int result = invokeMain(clazz);
+      assertThat(result).isEqualTo(6);
+    }
+
+    @Test
+    void nestedBlocks() throws Exception {
+      var clazz = compile("""
+          Main {
+            main = fn(): Int -> {
+              let a = {
+                let b = 10
+                b + 5
+              }
+              a + 1
+            }
+          }
+          """);
+      int result = invokeMain(clazz);
+      assertThat(result).isEqualTo(16);
+    }
+
+    @Test
+    void shadowingInNestedBlock() throws Exception {
+      var clazz = compile("""
+          Main {
+            main = fn(): Int -> {
+              let x = 10
+              let y = {
+                let x = 20
+                x
+              }
+              x + y
+            }
+          }
+          """);
+      int result = invokeMain(clazz);
+      assertThat(result).isEqualTo(30);
+    }
+  }
+
+  @Nested
+  class PrintStatement extends BaseTest {
+    @Test
+    void printInBlock() throws Exception {
+      var clazz = compile("""
+          Main {
+            main = fn(): Int -> {
+              print "hello"
+              42
+            }
+          }
+          """);
+      int result = invokeMain(clazz);
+      assertThat(result).isEqualTo(42);
+    }
+  }
+
+  @Nested
+  class NestedStructAccess extends BaseTest {
+    @Test
+    void chainedFieldAccess() throws Exception {
+      var clazz = compile("""
+          Main {
+            main = fn(): Int -> {
+              let s = struct { inner = struct { value = 42 } }
+              s.inner.value
+            }
+          }
+          """);
+      int result = invokeMain(clazz);
+      assertThat(result).isEqualTo(42);
+    }
+  }
 }

@@ -433,7 +433,7 @@ public class EndToEndTest extends BaseTest {
     assertThat(sum).isEqualTo("fox");
   }
 
-  @Test @Disabled
+  @Test @Disabled("Struct function self-reference to sibling fields not supported")
   void sumType_withFunc_referToField() throws Exception {
     var clazz = compile( """
         Main {
@@ -527,7 +527,7 @@ public class EndToEndTest extends BaseTest {
         .hasFieldOrPropertyWithValue("baz", "baz");
   }
 
-  @Test @Disabled
+  @Test @Disabled("Multiple row variables not supported — StructType only holds one row var")
   void genericRow_combine() throws Exception {
     // Not sure how this ever worked since a StructType can only have 1 row var right now
     var clazz = compile("""
@@ -866,5 +866,215 @@ public class EndToEndTest extends BaseTest {
 
     assertThat(tuple).extracting("_0").isEqualTo(10);
     assertThat(tuple).extracting("_1").isEqualTo("hello");
+  }
+
+  // ── Loop/Recur ──────────────────────────────────────────────
+
+  @Test @Disabled("Loop with multiple accumulators returns wrong value (20 instead of 15)")
+  void loopRecur_multipleAccumulators() throws Exception {
+    var clazz = compile("""
+        Main {
+          main = fn(): Int ->
+            loop (let i = 1, let sum = 0) ->
+              if (i > 5) sum else recur(i + 1, sum + i)
+        }
+        """);
+    int result = invokeMain(clazz);
+    assertThat(result).isEqualTo(15);
+  }
+
+  @Test
+  void loopRecur_returnsNonInt() throws Exception {
+    var clazz = compile("""
+        Main {
+          main = fn(): String ->
+            loop (let i = 0) ->
+              if (i == 3) "done" else recur(i + 1)
+        }
+        """);
+    String result = invokeMain(clazz);
+    assertThat(result).isEqualTo("done");
+  }
+
+  // ── Pipe Operator ───────────────────────────────────────────
+
+  @Test
+  void pipe_chainedThree() throws Exception {
+    var clazz = compile("""
+        Main {
+          inc = fn(n: Int): Int -> n + 1,
+          double = fn(n: Int): Int -> n * 2,
+          main = fn(): Int -> 3 |> inc() |> double() |> inc()
+        }
+        """);
+    int result = invokeMain(clazz);
+    assertThat(result).isEqualTo(9);
+  }
+
+  @Test
+  void pipe_precedenceLowerThanMath() throws Exception {
+    var clazz = compile("""
+        Main {
+          double = fn(n: Int): Int -> n * 2,
+          main = fn(): Int -> 3 + 2 |> double()
+        }
+        """);
+    int result = invokeMain(clazz);
+    // (3 + 2) |> double = double(5) = 10
+    assertThat(result).isEqualTo(10);
+  }
+
+  @Test
+  void pipe_leftAssociative() throws Exception {
+    var clazz = compile("""
+        Main {
+          addOne = fn(n: Int): Int -> n + 1,
+          timesThree = fn(n: Int): Int -> n * 3,
+          main = fn(): Int -> 2 |> addOne() |> timesThree()
+        }
+        """);
+    int result = invokeMain(clazz);
+    // (2 + 1) * 3 = 9
+    assertThat(result).isEqualTo(9);
+  }
+
+  // ── Higher-Order Functions ──────────────────────────────────
+
+  @Test
+  void returnFunction() throws Exception {
+    var clazz = compile("""
+        Main {
+          adder = fn(n: Int): fn(x: Int) -> Int -> fn(x: Int): Int -> x + n,
+          main = fn(): Int -> {
+            let addFive = adder(5)
+            addFive(10)
+          }
+        }
+        """);
+    int result = invokeMain(clazz);
+    assertThat(result).isEqualTo(15);
+  }
+
+  @Test
+  void passFunctionAsArg() throws Exception {
+    var clazz = compile("""
+        Main {
+          apply = fn[A, B](f: fn(a: A) -> B, value: A): B -> f(value),
+          main = fn(): Int -> apply(fn(n: Int): Int -> n * 2, 21)
+        }
+        """);
+    int result = invokeMain(clazz);
+    assertThat(result).isEqualTo(42);
+  }
+
+  @Test
+  void functionStoredInStructCalled() throws Exception {
+    var clazz = compile("""
+        Main {
+          main = fn(): Int -> {
+            let ops = struct {
+              add = fn(a: Int, b: Int): Int -> a + b,
+              mul = fn(a: Int, b: Int): Int -> a * b,
+            }
+            ops.add(ops.mul(3, 4), 5)
+          }
+        }
+        """);
+    int result = invokeMain(clazz);
+    assertThat(result).isEqualTo(17);
+  }
+
+  // ── Sum Types ───────────────────────────────────────────────
+
+  @Test
+  void singletonEnumVariants() throws Exception {
+    var clazz = compile("""
+        Main {
+          type Color = | Red | Green | Blue,
+
+          name = fn(c: Color): String -> match c {
+            Red -> "red",
+            Green -> "green",
+            Blue -> "blue",
+          },
+
+          main = fn(): String -> name(Green)
+        }
+        """);
+    String result = invokeMain(clazz);
+    assertThat(result).isEqualTo("green");
+  }
+
+  // ── Error Cases ─────────────────────────────────────────────
+
+  @Test
+  void error_typeMismatch_ifBranches() throws Exception {
+    var ex = assertThrows(CompilationException.class, () -> compile("""
+        Main {
+          main = fn(): Int -> if (true) 1 else "hello"
+        }
+        """));
+    assertThat(ex.getMessage()).containsAnyOf("type", "Type", "mismatch");
+  }
+
+  @Test
+  void error_undefinedVariable() throws Exception {
+    var ex = assertThrows(CompilationException.class, () -> compile("""
+        Main {
+          main = fn(): Int -> x
+        }
+        """));
+    assertThat(ex.getMessage()).containsAnyOf("Could not find", "not found", "undefined", "Unable");
+  }
+
+  @Test
+  void error_wrongArgCount() throws Exception {
+    var ex = assertThrows(CompilationException.class, () -> compile("""
+        Main {
+          add = fn(a: Int, b: Int): Int -> a + b,
+          main = fn(): Int -> add(1)
+        }
+        """));
+    assertThat(ex.getMessage()).containsAnyOf("arg", "parameter", "expects");
+  }
+
+  @Test
+  void error_duplicateParam() throws Exception {
+    var ex = assertThrows(CompilationException.class, () -> compile("""
+        Main {
+          bad = fn(x: Int, x: Int): Int -> x,
+          main = fn(): Int -> bad(1, 2)
+        }
+        """));
+    assertThat(ex.getMessage()).containsAnyOf("duplicate", "already defined", "Duplicate");
+  }
+
+  @Test
+  void error_missingMatchBranch() throws Exception {
+    var ex = assertThrows(CompilationException.class, () -> compile("""
+        Main {
+          type AB = | A | B,
+          main = fn(): String -> {
+            let v: AB = A
+            match v {
+              A -> "a",
+            }
+          }
+        }
+        """));
+    assertThat(ex.getMessage()).containsAnyOf("branch", "exhaustive", "Missing", "B");
+  }
+
+  @Test
+  void error_accessNonexistentField() throws Exception {
+    var ex = assertThrows(CompilationException.class, () -> compile("""
+        Main {
+          main = fn(): Int -> {
+            let s = struct { x = 1 }
+            s.y
+          }
+        }
+        """));
+    assertThat(ex.getMessage()).containsAnyOf("field", "member", "y");
   }
 }
