@@ -401,7 +401,6 @@ public class MemberScopedTypeResolver {
 
   private TypedExpression resolveStruct(Struct struct) {
     return switch (struct) {
-      // TODO I don't think this branch should ever be called, maybe throw here instead?
       case ModuleStruct s -> {
         var typedFunctions = typedFuncs(struct);
         var typedFields = struct.fields()

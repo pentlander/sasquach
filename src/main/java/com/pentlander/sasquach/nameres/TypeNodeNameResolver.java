@@ -98,24 +98,11 @@ public class TypeNodeNameResolver {
 
     switch (typeNode.id()) {
       case TypeId typeId -> {
-        // Check if the named type matches a type parameter
         var name = typeId.name();
-        var typeParam = contextTypeParams.stream()
-            .filter(param -> param.name().equals(name.simpleName()))
-            .findFirst();
-        // Check if the named type matches a local type alias
         var typeAlias = moduleScopedNameResolver.resolveTypeAlias(name);
         var foreignClass = moduleScopedNameResolver.resolveForeignClass(name);
-        // Ensure that a named type is only resolved from one source. If it isn't, create an error.
-        if (typeParam.isPresent() && typeAlias.isPresent()) {
-          var aliasId = typeAlias.get().id();
-          var paramId = typeParam.get().id();
-          errors.add(new DuplicateNameError(aliasId, paramId));
-        } else if (typeAlias.isPresent()) {
+        if (typeAlias.isPresent()) {
           putNamedType(typeNode, typeAlias.get());
-        } else if (typeParam.isPresent()) {
-          // TODO remove branch
-          throw new IllegalStateException();
         } else if (foreignClass.isPresent()) {
           putNamedType(typeNode, new ForeignClass(foreignClass.get()));
         } else {

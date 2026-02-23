@@ -81,7 +81,6 @@ public class ModuleScopedTypeResolver {
       }
     });
     struct.functions().forEach(func -> {
-      // TODO Need to validate the the function signature has type annotations
       var funcSig = func.functionSignature();
       var funcTypeParams = Types.typeParamsToUniversal(funcSig.typeParameterNodes());
       var funcType = namedTypeResolver.resolveNames(funcSig.type(),
