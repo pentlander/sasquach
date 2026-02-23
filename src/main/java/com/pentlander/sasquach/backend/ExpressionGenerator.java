@@ -30,7 +30,6 @@ import com.pentlander.sasquach.tast.expression.TVarReference.RefDeclaration.Loca
 import com.pentlander.sasquach.tast.expression.TVarReference.RefDeclaration.Module;
 import com.pentlander.sasquach.tast.expression.TVarReference.RefDeclaration.Singleton;
 import com.pentlander.sasquach.type.BuiltinType;
-import com.pentlander.sasquach.type.FieldAccessKind;
 import com.pentlander.sasquach.type.FunctionType;
 import com.pentlander.sasquach.type.StructType;
 import com.pentlander.sasquach.type.Type;
@@ -317,16 +316,17 @@ final class ExpressionGenerator {
         generateFieldAccess(cob, fieldAccess.fieldName(), structType.fieldType(fieldAccess.fieldName()));
       }
       case TBlock block -> generateBlock(block);
-      case TForeignFieldAccess(_, var id, var ownerType, var fieldType, var accessKind) -> {
-        var opCode = switch (accessKind) {
-          case FieldAccessKind.INSTANCE -> Opcode.GETFIELD;
-          case FieldAccessKind.STATIC -> Opcode.GETSTATIC;
-        };
-        cob.fieldAccess(
-            opCode,
-            ownerType.classDesc(),
-            id.name().toString(),
-            fieldType.classDesc());
+      case TForeignFieldAccess foreignFieldAccess -> {
+        switch (foreignFieldAccess) {
+          case TForeignFieldAccess.Static s -> cob.fieldAccess(
+              Opcode.GETSTATIC, s.ownerType().classDesc(),
+              s.id().name().toString(), s.fieldType().classDesc());
+          case TForeignFieldAccess.Instance i -> {
+            generate(i.expr());
+            cob.fieldAccess(Opcode.GETFIELD, i.ownerType().classDesc(),
+                i.id().name().toString(), i.fieldType().classDesc());
+          }
+        }
       }
       case TFunctionCall functionCall -> generateFunctionCall(functionCall);
       case TLoop loop -> {

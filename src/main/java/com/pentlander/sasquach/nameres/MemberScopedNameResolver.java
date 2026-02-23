@@ -124,14 +124,17 @@ public class MemberScopedNameResolver {
   }
 
   private void resolve(ForeignFieldAccess fieldAccess) {
-    getForeign(fieldAccess.classAlias()).ifPresentOrElse(clazz -> {
-      try {
-        var field = clazz.getField(fieldAccess.fieldName());
-        nameData.addForeignFieldAccesses(fieldAccess, field);
-      } catch (NoSuchFieldException e) {
-        errors.add(new NameNotFoundError(fieldAccess.id(), "foreign field"));
-      }
-    }, () -> errors.add(new NameNotFoundError(fieldAccess.classAlias(), "foreign class")));
+    switch (fieldAccess) {
+      case ForeignFieldAccess.Static s -> getForeign(s.classAlias()).ifPresentOrElse(clazz -> {
+        try {
+          var field = clazz.getField(s.fieldName());
+          nameData.addForeignFieldAccesses(s, field);
+        } catch (NoSuchFieldException e) {
+          errors.add(new NameNotFoundError(s.id(), "foreign field"));
+        }
+      }, () -> errors.add(new NameNotFoundError(s.classAlias(), "foreign class")));
+      case ForeignFieldAccess.Instance i -> resolve(i.expr());
+    }
   }
 
   private void resolve(ForeignFunctionCall foreignFunctionCall) {

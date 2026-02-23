@@ -203,7 +203,7 @@ public class AstBuilder {
               new LocalFunctionCall(id, args, tr.range());
           case MemberAccess(Expression structExpr, Id id) ->
               new MemberFunctionCall(structExpr, id, args, tr.range());
-          case ForeignFieldAccess(TypeId typeId, Id id) ->
+          case ForeignFieldAccess.Static(var typeId, var id) ->
               new ForeignFunctionCall(typeId, id, args, tr.range());
           default -> throw illegalTreeKind(tr);
         };
@@ -306,10 +306,22 @@ public class AstBuilder {
         yield tupleStruct(exprs, tr.range());
       }
       case TreeKind.EXPR_FOREIGN_ACCESS -> {
-        var typeId = expectForiegnTypeId(tr);
-        tr.expectToken(TokenType.POUND);
-        var memberId = expectId(tr);
-        yield new ForeignFieldAccess(typeId, memberId);
+        // Could be static (TypeName#field) or instance (expr#field)
+        if (tr.nextIs(TokenType.TYPE_NAME)) {
+          // Static: TYPE_NAME # VALUE_NAME (raw tokens, parsed in UNARY state)
+          var typeId = expectForiegnTypeId(tr);
+          tr.expectToken(TokenType.POUND);
+          var memberId = expectId(tr);
+          yield new ForeignFieldAccess.Static(typeId, memberId);
+        } else {
+          // Instance: EXPR # EXPR (expression trees, parsed as binary operator)
+          var expr = expectExpr(tr);
+          tr.expectToken(TokenType.POUND);
+          // RHS is an EXPR_VAR_REF tree containing a VALUE_NAME token
+          var fieldTr = tr.expectTree(TreeKind.EXPR_VAR_REF);
+          var memberId = expectId(fieldTr);
+          yield new ForeignFieldAccess.Instance(expr, memberId);
+        }
       }
       default -> throw illegalTreeKind(tr);
     };

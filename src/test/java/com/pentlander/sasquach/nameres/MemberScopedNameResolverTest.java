@@ -110,7 +110,7 @@ class MemberScopedNameResolverTest {
   void resolveVariable_foreignField() throws Exception {
     when(modResolver.resolveForeignClass(typeName("java/lang/System"))).thenReturn(Optional.of(System.class));
 
-    var foreignFieldAccess = new ForeignFieldAccess(typeId("java/lang/System"), id("out"));
+    var foreignFieldAccess = new ForeignFieldAccess.Static(typeId("java/lang/System"), id("out"));
     var function = voidFunc("main", foreignFieldAccess);
     var memberResolver = new MemberScopedNameResolver(modResolver);
     var result = memberResolver.resolve(function);

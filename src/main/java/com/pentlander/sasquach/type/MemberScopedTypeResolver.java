@@ -716,16 +716,35 @@ public class MemberScopedTypeResolver {
 
 
   private TypedExpression resolveForeignFieldAccess(ForeignFieldAccess fieldAccess) {
-    var field = nameResolutionResult.getForeignField(fieldAccess);
-    var classType = new ClassType(field.getDeclaringClass());
-    var accessKind =
-        Modifier.isStatic(field.getModifiers()) ? FieldAccessKind.STATIC : FieldAccessKind.INSTANCE;
-    return new TForeignFieldAccess(
-        fieldAccess.classAlias(),
-        fieldAccess.id(),
-        classType,
-        builtinOrClassType(field.getType(), List.of()),
-        accessKind);
+    return switch (fieldAccess) {
+      case ForeignFieldAccess.Static s -> {
+        var field = nameResolutionResult.getForeignField(s);
+        var classType = new ClassType(field.getDeclaringClass());
+        yield new TForeignFieldAccess.Static(
+            s.classAlias(), s.id(), classType,
+            builtinOrClassType(field.getType(), List.of()));
+      }
+      case ForeignFieldAccess.Instance i -> {
+        var typedExpr = infer(i.expr());
+        var exprType = typedExpr.type();
+        if (!(exprType instanceof ClassType classType)) {
+          yield addError(fieldAccess, new TypeMismatchError(
+              "Cannot access foreign field on non-foreign type '%s'".formatted(exprType.toPrettyString()),
+              fieldAccess.range()));
+        }
+        try {
+          var field = classType.typeClass().getField(i.fieldName());
+          yield new TForeignFieldAccess.Instance(
+              typedExpr, i.id(), classType,
+              builtinOrClassType(field.getType(), List.of()));
+        } catch (NoSuchFieldException e) {
+          yield addError(fieldAccess, new TypeMismatchError(
+              "Foreign type '%s' does not contain field '%s'".formatted(
+                  classType.toPrettyString(), i.fieldName()),
+              fieldAccess.range()));
+        }
+      }
+    };
   }
 
   private boolean argsMatchParamTypes(List<Type> params, List<Type> args, boolean isVarArgs) {
