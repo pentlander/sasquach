@@ -74,7 +74,7 @@ public record StructType(StructName name, List<TypeParameter> typeParameters,
     var params = memberTypes()
         .entrySet()
         .stream()
-        .map(entry -> new FunctionType.Param(entry.getValue(), !isTuple ? entry.getKey() : null, false))
+        .map(entry -> new FunctionType.Param(entry.getValue()))
         .toList();
     return new FunctionType(params, returnType.typeParameters(), returnType);
   }

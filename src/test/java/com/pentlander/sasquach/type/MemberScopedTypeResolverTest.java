@@ -255,7 +255,7 @@ class MemberScopedTypeResolverTest {
     }
 
     private FunctionParameter param(String name, BuiltinType type) {
-      return new FunctionParameter(id(name), null, typeNode(type), null);
+      return new FunctionParameter(id(name), typeNode(type));
     }
 
 //    @Test

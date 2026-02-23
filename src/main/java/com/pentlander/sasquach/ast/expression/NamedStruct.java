@@ -26,7 +26,7 @@ public record NamedStruct(QualifiedTypeName name, List<Field> fields, Range rang
   public FunctionCall toFunctionCall() {
     var idRange = new Range.Single(range.sourcePath(), range.start(), name.toString().length());
     var args = fields.stream()
-        .map(field -> new Argument(field.name(), field.value(), field.range()))
+        .map(field -> new Argument(field.value(), field.range()))
         .toList();
     return new LocalFunctionCall(new Id(name.simpleName().toName(), idRange), args, range);
   }

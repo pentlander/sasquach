@@ -9,10 +9,9 @@ import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Function parameter captureName with a type.
+ * Function parameter with optional type annotation.
  */
-public record FunctionParameter(Id id, @Nullable Id label, @Nullable TypeNode typeNode,
-                                @Nullable Expression defaultExpr) implements LocalVariable {
+public record FunctionParameter(Id id, @Nullable TypeNode typeNode) implements LocalVariable {
   /**
    * Name of the parameter variable.
    */

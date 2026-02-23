@@ -1,27 +1,16 @@
 package com.pentlander.sasquach.type;
 
-import static com.pentlander.sasquach.Util.mapNonNull;
 import static java.util.Objects.requireNonNull;
 import static java.util.stream.Collectors.joining;
 
-import com.pentlander.sasquach.ast.Labeled;
 import com.pentlander.sasquach.ast.expression.FunctionParameter;
-import com.pentlander.sasquach.ast.id.Id;
-import com.pentlander.sasquach.name.UnqualifiedName;
 import com.pentlander.sasquach.runtime.bootstrap.Func;
 import com.pentlander.sasquach.tast.TFunctionParameter;
-import com.pentlander.sasquach.tast.TFunctionParameter.Label.None;
-import com.pentlander.sasquach.tast.TFunctionParameter.Label.Some;
-import com.pentlander.sasquach.tast.TFunctionParameter.Label.WithDefault;
 import java.lang.constant.ClassDesc;
 import java.lang.constant.MethodTypeDesc;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.function.Function;
-import org.jspecify.annotations.Nullable;
 
 /**
  * Type of a function, including the parameter types, the type parameters, and return type.
@@ -82,38 +71,17 @@ public record FunctionType(List<Param> parameters,
     return Objects.hash(parameterTypes(), returnType);
   }
 
-  public record Param(Type type, @Nullable UnqualifiedName label, boolean hasDefault) implements
-      Labeled {
-    public Param(Type type) {
-      this(type, null, false);
-    }
-
+  public record Param(Type type) {
     public static Param from(FunctionParameter funcParam) {
-      var label = mapNonNull(funcParam.label(), Id::name);
-      return new Param(funcParam.type().orElseThrow(), label, funcParam.defaultExpr() != null);
+      return new Param(funcParam.type().orElseThrow());
     }
 
     public static Param from(TFunctionParameter funcParam) {
-      var type = funcParam.type();
-      return switch (funcParam.label()) {
-        case None _ -> new FunctionType.Param(type);
-        case Some(var label) -> new FunctionType.Param(type, label.name(), false);
-        case WithDefault(var label, _) -> new FunctionType.Param(type, label.name(), true);
-      };
+      return new Param(funcParam.type());
     }
 
     public Param mapType(Function<Type, Type> mapper) {
-      return new Param(mapper.apply(type), label, hasDefault);
-    }
-
-    @Override
-    public boolean equals(Object o) {
-      return o instanceof Param param && type.equals(param.type);
-    }
-
-    @Override
-    public int hashCode() {
-      return Objects.hash(type);
+      return new Param(mapper.apply(type));
     }
   }
 }

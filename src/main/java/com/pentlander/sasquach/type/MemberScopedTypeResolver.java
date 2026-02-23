@@ -20,7 +20,6 @@ import com.pentlander.sasquach.RangedErrorList.Builder;
 import com.pentlander.sasquach.Source;
 import com.pentlander.sasquach.ast.Argument;
 import com.pentlander.sasquach.ast.Branch;
-import com.pentlander.sasquach.ast.Labeled;
 import com.pentlander.sasquach.ast.Node;
 import com.pentlander.sasquach.ast.Pattern;
 import com.pentlander.sasquach.ast.Pattern.VariantStruct;
@@ -37,7 +36,7 @@ import com.pentlander.sasquach.name.UnqualifiedTypeName;
 import com.pentlander.sasquach.nameres.NameResolutionResult;
 import com.pentlander.sasquach.tast.TBranch;
 import com.pentlander.sasquach.tast.TFunctionParameter;
-import com.pentlander.sasquach.tast.TFunctionParameter.Label;
+
 import com.pentlander.sasquach.tast.TFunctionSignature;
 import com.pentlander.sasquach.tast.TNamedFunction;
 import com.pentlander.sasquach.tast.TPattern.TSingleton;
@@ -55,7 +54,6 @@ import com.pentlander.sasquach.tast.expression.TStruct.TField;
 import com.pentlander.sasquach.tast.expression.TVarReference.RefDeclaration;
 import com.pentlander.sasquach.tast.expression.TVarReference.RefDeclaration.Local;
 import com.pentlander.sasquach.type.FunctionType.Param;
-import com.pentlander.sasquach.type.MemberScopedTypeResolver.LabeledMap.Indexed;
 import com.pentlander.sasquach.type.ModuleScopedTypes.FuncCallType;
 import com.pentlander.sasquach.type.ModuleScopedTypes.VarRefType.LocalVar;
 import com.pentlander.sasquach.type.ModuleScopedTypes.VarRefType.Module;
@@ -183,7 +181,7 @@ public class MemberScopedTypeResolver {
           var expectedParamType = funcType.parameterTypes().get(i);
           typeUnifier.unify(paramType, expectedParamType);
 
-          var typedVar = new TFunctionParameter(param.id(), Label.of(param.label(), null),  expectedParamType, param.range());
+          var typedVar = new TFunctionParameter(param.id(), expectedParamType, param.range());
           funcParams.add(typedVar);
           putLocalVarType(param, typedVar);
         }
@@ -341,7 +339,7 @@ public class MemberScopedTypeResolver {
           } else {
             paramType = typeVariable(param.name().toString(), param);
           }
-          var typedParam = new TFunctionParameter(param.id(), Label.of(param.label(), null), paramType, param.range());
+          var typedParam = new TFunctionParameter(param.id(), paramType, param.range());
           putLocalVarType(param, typedParam);
           return typedParam;
         }).toList();
@@ -598,83 +596,11 @@ public class MemberScopedTypeResolver {
         memberAccess.range()));
   }
 
-  static class LabeledMap<T extends Labeled> {
-    record Indexed<T>(int idx, T item) {}
-
-    private final List<T> items = new ArrayList<>();
-    private final HashMap<UnqualifiedName, Indexed<T>> labeledItems = new LinkedHashMap<>();
-
-    static <T extends Labeled> LabeledMap<T> of(Collection<? extends T> items) {
-      var map = new LabeledMap<T>();
-      map.addAll(items);
-      return map;
-    }
-
-    void addAll(Collection<? extends T> items) {
-      int labeledIdx = 0;
-      for (var item : items) {
-        var label = item.label();
-        if (label == null) {
-          this.items.add(item);
-        } else {
-          labeledItems.put(label, new Indexed<>(labeledIdx++, item));
-        }
-      }
-    }
-
-    @Nullable Indexed<T> get(UnqualifiedName name) {
-      return labeledItems.get(name);
-    }
-
-    int labeledSize() {
-      return labeledItems.size();
-    }
-
-    List<T> positionalItems() {
-      return items;
-    }
-  }
-
   private TArgs checkFuncArgs(UnqualifiedName name, List<Argument> args,
       List<Param> params, Range range) {
-    var argsMap = LabeledMap.of(args);
-    var posArgs = argsMap.positionalItems();
-
-    var paramsMap = LabeledMap.of(params);
-    var posParamTypes = paramsMap.positionalItems().stream().map(Param::type).toList();
-    var posExprs = checkFuncArgTypes(name, posArgs, posParamTypes, range);
-    var argIndexes = new int[args.size()];
-    for (int i = 0; i < posExprs.size(); i++) {
-      argIndexes[i] = i;
-    }
-
-    var argSet = argsMap.labeledItems.values()
-        .stream()
-        .map(Indexed::item)
-        .collect(toCollection(HashSet::new));
-    var labeledExprs = new TypedExpression[argsMap.labeledSize()];
-    paramsMap.labeledItems.forEach((paramLabel, idxParam) -> {
-      var param = idxParam.item();
-      var idxArg = argsMap.get(paramLabel);
-      if (idxArg == null && !param.hasDefault()) {
-        errors.add(new BasicError("Missing labeled arg '%s' of type '%s'".formatted(
-            paramLabel,
-            param.type().toPrettyString()), range));
-      } else if (idxArg != null) {
-        var arg = idxArg.item();
-        argSet.remove(arg);
-
-        var tExpr = check(arg.expression(), param.type());
-        labeledExprs[idxArg.idx()] = tExpr;
-        argIndexes[posExprs.size() + idxParam.idx()] = idxArg.idx();
-      }
-    });
-
-    argSet.forEach(arg -> errors.add(new BasicError(
-        "No param labeled '%s' on the function definition".formatted(arg.label()),
-        arg.range())));
-
-    return new TArgs(argIndexes, concat(posExprs, Arrays.asList(labeledExprs)));
+    var paramTypes = params.stream().map(Param::type).toList();
+    var typedExprs = checkFuncArgTypes(name, args, paramTypes, range);
+    return new TArgs(typedExprs);
   }
 
   private List<TypedExpression> checkFuncArgTypes(UnqualifiedName name, List<Argument> args,

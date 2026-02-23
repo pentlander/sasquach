@@ -570,14 +570,8 @@ public class AstBuilder {
         .filterChildren(TreeKind.FUNCTION_PARAM)
         .map(fptr -> {
           var id = expectId(fptr);
-          Id label = null;
-          var nameToken = fptr.eatToken(TokenType.VALUE_NAME);
-          if (nameToken != null) {
-            label = id;
-            id = id(nameToken);
-          }
           var typeNode = eatTypeAnnotation(fptr, typeParams);
-          return new FunctionParameter(id, label, typeNode, null);
+          return new FunctionParameter(id, typeNode);
         })
         .toList();
   }

@@ -21,7 +21,6 @@ import com.pentlander.sasquach.runtime.StructBase;
 import com.pentlander.sasquach.runtime.bootstrap.Func;
 import com.pentlander.sasquach.runtime.bootstrap.StructDispatch;
 import com.pentlander.sasquach.tast.TFunctionParameter;
-import com.pentlander.sasquach.tast.TFunctionParameter.Label;
 import com.pentlander.sasquach.tast.TModuleDeclaration;
 import com.pentlander.sasquach.tast.TypedNode;
 import com.pentlander.sasquach.tast.expression.TFunction;
@@ -502,7 +501,7 @@ class ClassGenerator {
         var lineNum = function.range().start().line();
         cob.lineNumber(lineNum);
 
-        var captures = function.captures().stream().map(localVar -> new TFunctionParameter(localVar.id(), Label.none(), localVar.variableType(),
+        var captures = function.captures().stream().map(localVar -> new TFunctionParameter(localVar.id(), localVar.variableType(),
             localVar.range()));
         var params = Stream.concat(captures, function.parameters().stream()).toList();
 

@@ -538,25 +538,10 @@ final class ExpressionGenerator {
 
   private void generateArgs(TArgs typedArgs, List<FunctionType.Param> params) {
     var args = typedArgs.args();
-    var varIndexes = new int[args.size()];
-    int j = 0;
-    for (var expr : args) {
-      // Generate the expression
+    for (int i = 0; i < args.size(); i++) {
+      var expr = args.get(i);
       generate(expr);
-
-      int idx = localVarMeta.pushHidden();
-      varIndexes[j++] = idx;
-      generateStoreVar(cob, type(expr), idx);
-    }
-
-    var argIndexes = typedArgs.argIndexes();
-    for (int i = 0; i < argIndexes.length; i++) {
-      var argIndex = argIndexes[i];
-      var argType = type(args.get(argIndex));
-      var param = params.get(i);
-
-      GeneratorUtil.generateLoadVar(cob, argType, varIndexes[argIndex]);
-      tryBox(cob, argType, param.type());
+      tryBox(cob, type(expr), params.get(i).type());
     }
   }
 

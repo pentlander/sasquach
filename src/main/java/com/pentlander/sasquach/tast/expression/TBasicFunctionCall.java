@@ -27,5 +27,5 @@ public record TBasicFunctionCall(TCallTarget callTarget, UnqualifiedName name,
     record LocalVar(TLocalVariable localVar) implements TCallTarget {}
   }
 
-  public record TArgs(int[] argIndexes, List<TypedExpression> args) {}
+  public record TArgs(List<TypedExpression> args) {}
 }

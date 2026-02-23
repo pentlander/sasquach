@@ -130,18 +130,7 @@ public class AstValidator {
           errors.add(error);
         }
       }
-      case FunctionCall funcCall -> {
-        boolean hasSeenLabel = false;
-        for (var argument : funcCall.arguments()) {
-          if (argument.label() != null) hasSeenLabel = true;
 
-          if (hasSeenLabel && argument.label() == null) {
-            errors.add(new BasicError(
-                "Positional args must come before labeled args",
-                argument.range()));
-          }
-        }
-      }
       case null, default -> {
       }
     }
@@ -179,36 +168,14 @@ public class AstValidator {
   private List<Error> validateFunctionParameters(UnqualifiedName funcName,
       List<FunctionParameter> funcParameters) {
     var errors = new ArrayList<Error>();
-    var hasSeenLabel = false;
-    var labelNamesSeen = new HashMap<UnqualifiedName, FunctionParameter>();
     var paramNamesSeen = new HashMap<UnqualifiedName, FunctionParameter>();
     for (var param : funcParameters) {
-      if (param.label() != null) {
-        hasSeenLabel = true;
-
-        // Error if duplicate label names
-        var seenLabel = labelNamesSeen.put(param.label().name(), param);
-        if (seenLabel != null) {
-          errors.add(new DuplicationError("Parameter labeled '%s' already defined in function '%s'".formatted(param.name(),
-              funcName), List.of(seenLabel.id().range())));
-        }
-      }
-
-      // Error if positional parameters appear after labeled ones
-      if (hasSeenLabel && param.label() == null) {
-        errors.add(new BasicError(
-            "Positional parameters must come before labeled parameters",
-            param.range()));
-      }
-
-      // Error if duplicate param names
       var seenParam = paramNamesSeen.put(param.name(), param);
       if (seenParam != null) {
         errors.add(new DuplicationError("Parameter '%s' already defined in function '%s'".formatted(param.name(),
             funcName), List.of(seenParam.id().range())));
       }
     }
-
     return errors;
   }
 

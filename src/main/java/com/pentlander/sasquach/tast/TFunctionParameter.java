@@ -4,17 +4,12 @@ import com.pentlander.sasquach.Range;
 import com.pentlander.sasquach.ast.id.Id;
 import com.pentlander.sasquach.name.UnqualifiedName;
 import com.pentlander.sasquach.tast.expression.TLocalVariable;
-import com.pentlander.sasquach.tast.expression.TypedExpression;
 import com.pentlander.sasquach.type.Type;
-import org.jspecify.annotations.Nullable;
 
 /**
- * Function parameter captureName with a type.
+ * Function parameter with a resolved type.
  */
-public record TFunctionParameter(Id id, Label label, Type type, Range range) implements TLocalVariable {
-  /**
-   * Name of the parameter variable.
-   */
+public record TFunctionParameter(Id id, Type type, Range range) implements TLocalVariable {
   public UnqualifiedName name() {
     return id.name();
   }
@@ -22,44 +17,5 @@ public record TFunctionParameter(Id id, Label label, Type type, Range range) imp
   @Override
   public String toPrettyString() {
     return name() + ": " + type().toPrettyString();
-  }
-
-  public sealed interface Label {
-    UnqualifiedName name();
-
-    static None none() {
-      return None.INSTANCE;
-    }
-
-    static Label of(@Nullable Id label, @Nullable TypedExpression defaultExpr) {
-      return label == null ? none()
-          : defaultExpr == null ? new Some(label) : new WithDefault(label, defaultExpr);
-    }
-
-    final class None implements Label {
-      private static final None INSTANCE = new None();
-
-      private None() {
-      }
-
-      @Override
-      public UnqualifiedName name() {
-        return UnqualifiedName.EMPTY;
-      }
-    }
-
-    record Some(Id label) implements Label {
-      @Override
-      public UnqualifiedName name() {
-        return label.name();
-      }
-    }
-
-    record WithDefault(Id label, TypedExpression defaultExpr) implements Label {
-      @Override
-      public UnqualifiedName name() {
-        return label.name();
-      }
-    }
   }
 }
