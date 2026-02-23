@@ -125,6 +125,22 @@ public class MemberScopedTypeResolver {
     return TypeResolutionResult.ofTypedMember(typedField, errors());
   }
 
+  public SpreadResult checkSpreadExpression(Expression expression) {
+    nodeResolving = expression;
+    var typedExpr = infer(expression);
+    if (!(typedExpr.type() instanceof StructType structType)) {
+      addError(expression, new TypeMismatchError(
+          "Expected spread expression to be type struct, found: '%s'".formatted(
+              typedExpr.type().toPrettyString()), expression.range()));
+      return new SpreadResult(null, errors());
+    }
+    return new SpreadResult(structType, errors());
+  }
+
+  public record SpreadResult(@Nullable StructType type, RangedErrorList errors) {
+    public @Nullable Type getType() { return type; }
+  }
+
   private void checkUnresolvedTypeVars() {
     for (var typeVar : typeVars) {
       if (typeVar.resolvedType().isEmpty()) {
@@ -452,15 +468,15 @@ public class MemberScopedTypeResolver {
               fieldTypes.put(func.name(), normalizeFuncType);
             });
 
-        var spreads = s.spreads().stream().flatMap(varRef -> {
-          var tVarRef = resolveVarReference(varRef);
-          if (!(tVarRef.type() instanceof StructType)) {
-            addError(varRef,
-                new TypeMismatchError("Expected '%s' to be type struct, found: '%s'".formatted(
-                    varRef.name(),
-                    tVarRef.type().toPrettyString()), varRef.range()));
+        var spreads = s.spreads().stream().flatMap(spreadExpr -> {
+          var tExpr = infer(spreadExpr);
+          if (!(tExpr.type() instanceof StructType)) {
+            addError(spreadExpr,
+                new TypeMismatchError("Expected spread expression to be type struct, found: '%s'".formatted(
+                    tExpr.type().toPrettyString()), spreadExpr.range()));
+            return Stream.empty();
           }
-          return tVarRef instanceof TVarReference t ? Stream.of(t) : Stream.empty();
+          return Stream.of(tExpr);
         }).toList();
 
         var name = moduleScopedTypes.getLiteralStructName(fieldTypes);

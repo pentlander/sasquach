@@ -586,15 +586,19 @@ final class ExpressionGenerator {
         generateExpr(tField.expr());
       }
       literalStruct.spreads().forEach(spread -> {
-        switch (spread.refDeclaration()) {
-          case Local(var localVar) -> {
-            var spreadStructType = Types.asStructType(localVar.variableType()).orElseThrow();
-            GeneratorUtil.generateLoadVar(cob, spreadStructType, localVarMeta.get(localVar).idx());
+        if (spread instanceof TVarReference varRef) {
+          switch (varRef.refDeclaration()) {
+            case Local(var localVar) -> {
+              var spreadStructType = Types.asStructType(localVar.variableType()).orElseThrow();
+              GeneratorUtil.generateLoadVar(cob, spreadStructType, localVarMeta.get(localVar).idx());
+            }
+            case Module module -> {
+              // TODO
+            }
+            case Singleton _ -> throw new IllegalStateException("Cannot spread singleton");
           }
-          case Module module -> {
-            // TODO
-          }
-          case Singleton _ -> throw new IllegalStateException("Cannot spread singleton");
+        } else {
+          generateExpr(spread);
         }
       });
 

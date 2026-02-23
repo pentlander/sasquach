@@ -16,7 +16,7 @@ import org.jspecify.annotations.Nullable;
 
 @RecordBuilder
 public record ModuleStruct(QualifiedModuleName moduleName, List<Use> useList, List<TypeStatement> typeStatements, List<Field> fields, List<NamedFunction> functions,
-                           Range range) implements StructWithName {
+                           List<Expression> spreads, Range range) implements StructWithName {
 
   public ModuleStruct(
       QualifiedModuleName moduleName,
@@ -24,6 +24,7 @@ public record ModuleStruct(QualifiedModuleName moduleName, List<Use> useList, Li
       @Nullable List<TypeStatement> typeStatements,
       @Nullable List<Field> fields,
       @Nullable List<NamedFunction> functions,
+      @Nullable List<Expression> spreads,
       Range range
   ) {
     this.moduleName = requireNonNull(moduleName);
@@ -31,6 +32,7 @@ public record ModuleStruct(QualifiedModuleName moduleName, List<Use> useList, Li
     this.typeStatements = requireNonNullElse(typeStatements, List.of());
     this.fields = requireNonNullElse(fields, List.of());
     this.functions = requireNonNullElse(functions, List.of());
+    this.spreads = requireNonNullElse(spreads, List.of());
     this.range = requireNonNull(range);
   }
 

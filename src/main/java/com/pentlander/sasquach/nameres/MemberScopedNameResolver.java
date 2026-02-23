@@ -68,6 +68,11 @@ public class MemberScopedNameResolver {
     return resolutionResult();
   }
 
+  public NameResolutionResult resolveExpression(Expression expression) {
+    resolve(expression);
+    return resolutionResult();
+  }
+
   public NameResolutionResult resolve(NamedFunction function) {
     this.namedFunction = function;
     resolveFunc(function.function());
@@ -169,9 +174,17 @@ public class MemberScopedNameResolver {
             .ifPresentOrElse(_ -> nameData.addLocalFunctionCalls(
                     funcId,
                     new VariantStructConstructor()),
-                () -> errors.add(new NameNotFoundError(
-                    localFunctionCall.functionId(),
-                    "function")));
+                () -> {
+                  // If the module has spreads, the function might come from a spread-contributed
+                  // name. Treat as "from module" — type resolution will validate.
+                  if (moduleScopedNameResolver.hasSpreads()) {
+                    nameData.addLocalFunctionCalls(funcId, new QualifiedFunction());
+                  } else {
+                    errors.add(new NameNotFoundError(
+                        localFunctionCall.functionId(),
+                        "function"));
+                  }
+                });
       }
     }
   }

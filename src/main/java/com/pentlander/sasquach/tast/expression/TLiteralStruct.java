@@ -12,7 +12,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 
 public record TLiteralStruct(StructName name, List<TField> fields,
-                             List<TVarReference> spreads,
+                             List<TypedExpression> spreads,
                              Range range) implements TStruct {
   public TLiteralStruct {
     requireNonNull(fields, "fields");
@@ -24,8 +24,8 @@ public record TLiteralStruct(StructName name, List<TField> fields,
   public StructType structType() {
     var fieldTypes = new LinkedHashMap<UnqualifiedName, Type>();
     fields.forEach(field -> fieldTypes.put(field.name(), field.type()));
-    spreads.forEach(varRef -> {
-      var structType = Types.asStructType(varRef.type()).orElseThrow();
+    spreads.forEach(spread -> {
+      var structType = Types.asStructType(spread.type()).orElseThrow();
       fieldTypes.putAll(structType.memberTypes());
     });
     return new StructType(name, fieldTypes);

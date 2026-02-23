@@ -6,7 +6,7 @@ import static java.util.Objects.requireNonNullElse;
 import com.pentlander.sasquach.Range;
 import java.util.List;
 
-public record LiteralStruct(List<Field> fields, List<NamedFunction> functions, List<VarReference> spreads,
+public record LiteralStruct(List<Field> fields, List<NamedFunction> functions, List<Expression> spreads,
                             Range range) implements Struct {
 
   public LiteralStruct {

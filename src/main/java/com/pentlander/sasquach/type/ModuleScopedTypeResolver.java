@@ -100,6 +100,24 @@ public class ModuleScopedTypeResolver {
       errors.addAll(result.errors());
     });
 
+    // Resolve module spreads — each spread expression must evaluate to a struct type,
+    // and its fields are merged into the module
+    struct.spreads().forEach(spreadExpr -> {
+      var resolver = new MemberScopedTypeResolver(nameResolutionResult, modScopedTypes);
+      var result = resolver.checkSpreadExpression(spreadExpr);
+      errors.addAll(result.errors());
+      if (result.getType() instanceof StructType spreadStructType) {
+        for (var entry : spreadStructType.memberTypes().entrySet()) {
+          var existing = fieldTypes.put(entry.getKey(), entry.getValue());
+          if (existing != null) {
+            errors.add(new BasicError(
+                "Duplicate field '%s' — already defined in module".formatted(entry.getKey()),
+                spreadExpr.range()));
+          }
+        }
+      }
+    });
+
     var typeDefs = struct.typeStatements().stream().map(stmt -> {
       var typeNode = stmt.typeNode();
       var typeParams = Types.typeParamsToUniversal(stmt.typeParameterNodes());

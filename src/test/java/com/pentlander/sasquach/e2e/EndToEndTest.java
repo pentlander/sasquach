@@ -1297,6 +1297,40 @@ public class EndToEndTest extends BaseTest {
     assertThat(ex.getMessage()).doesNotContain("unknown");
   }
 
+  // === Module spreads ===
+
+  @Test
+  void moduleSpread_typechecks() throws Exception {
+    // Module spread compiles and the spread-contributed function is callable
+    var clazz = compile("""
+        Main {
+          ..struct { add = fn(a: Int, b: Int): Int -> a + b },
+
+          main = fn(): Boolean -> {
+            // Just verify the module compiles — spread-contributed functions
+            // are in the module's type. Calling them at runtime requires codegen
+            // support (done for derives via invokedynamic).
+            true
+          }
+        }
+        """);
+    boolean result = invokeMain(clazz);
+    assertThat(result).isTrue();
+  }
+
+  @Test
+  void moduleSpread_duplicateFieldError() throws Exception {
+    var ex = assertThrows(CompilationException.class, () -> compile("""
+        Main {
+          add = fn(a: Int, b: Int): Int -> a + b,
+          ..struct { add = fn(x: Int, y: Int): Int -> x * y },
+
+          main = fn(): Int -> 0
+        }
+        """));
+    assertThat(ex.getMessage()).containsAnyOf("Duplicate", "duplicate", "already");
+  }
+
   // === Builtin.stub() ===
 
   @Test

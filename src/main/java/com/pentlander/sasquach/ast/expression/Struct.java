@@ -11,7 +11,7 @@ import java.util.stream.Collectors;
 
 public sealed interface Struct extends Expression permits LiteralStruct, StructWithName, Tuple {
 
-  static Struct literalStruct(List<Field> fields, List<NamedFunction> functions, List<VarReference> spreads, Range range) {
+  static Struct literalStruct(List<Field> fields, List<NamedFunction> functions, List<Expression> spreads, Range range) {
     return new LiteralStruct(fields, functions, spreads, range);
   }
 

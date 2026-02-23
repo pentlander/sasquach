@@ -435,10 +435,10 @@ public class AstBuilder {
       }
     }
 
-    var spreads = new ArrayList<VarReference>();
+    var spreads = new ArrayList<Expression>();
     for (var sstr : spreadTrs) {
       sstr.expectToken(TokenType.DOT_DOT);
-      spreads.add((VarReference) expectExpr(sstr));
+      spreads.add(expectExpr(sstr));
     }
 
     var range = tr.range();
@@ -449,6 +449,7 @@ public class AstBuilder {
           .typeStatements(typeStatements)
           .fields(fields)
           .functions(functions)
+          .spreads(spreads)
           .range(range)
           .build();
       case StructIdentifier.TypeNode(var node) ->

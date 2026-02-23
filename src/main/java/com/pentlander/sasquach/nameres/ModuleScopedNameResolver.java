@@ -138,6 +138,11 @@ public class ModuleScopedNameResolver {
       var result = resolver.resolve(function);
       nameResolutionResult = nameResolutionResult.merge(result);
     }
+    for (var spread : struct.spreads()) {
+      var resolver = new MemberScopedNameResolver(this);
+      var result = resolver.resolveExpression(spread);
+      nameResolutionResult = nameResolutionResult.merge(result);
+    }
   }
 
 
@@ -156,6 +161,10 @@ public class ModuleScopedNameResolver {
 
   Optional<NamedFunction> resolveFunction(UnqualifiedName functionName) {
     return Optional.ofNullable(functions.get(functionName));
+  }
+
+  boolean hasSpreads() {
+    return !module.struct().spreads().isEmpty();
   }
 
   Optional<TypeStatement> resolveTypeAlias(QualifiedTypeName typeAlias) {
