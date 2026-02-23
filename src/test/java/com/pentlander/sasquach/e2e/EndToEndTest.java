@@ -527,20 +527,17 @@ public class EndToEndTest extends BaseTest {
         .hasFieldOrPropertyWithValue("baz", "baz");
   }
 
-  @Test @Disabled("Multiple row variables not supported — StructType only holds one row var")
+  @Test
   void genericRow_combine() throws Exception {
-    // Not sure how this ever worked since a StructType can only have 1 row var right now
     var clazz = compile("""
         Main {
           combine = fn[R1, R2](struct1: { ..R1 }, struct2: { ..R2 }): { ..R1, ..R2 } -> {
             struct { ..struct1, ..struct2 }
           },
           
-          main = fn(): { foo: String, bar: String } -> {
+          main = fn(): { foo: String, bar: String, gg: String } -> {
             let foo = struct { foo = "foo" }
             let bar = struct { bar = "bar", gg = "gg" }
-            let baz = struct { baz = "baz" }
-            combine(foo, baz)
             combine(foo, bar)
           }
         }
@@ -549,7 +546,96 @@ public class EndToEndTest extends BaseTest {
     Object struct = invokeName(clazz, "main");
 
     assertThat(struct).hasFieldOrPropertyWithValue("foo", "foo")
-        .hasFieldOrPropertyWithValue("bar", "bar");
+        .hasFieldOrPropertyWithValue("bar", "bar")
+        .hasFieldOrPropertyWithValue("gg", "gg");
+  }
+
+  @Test
+  void genericRow_combine_sameFieldSameType() throws Exception {
+    // Both structs have 'id: Int' — should merge fine since types match
+    var clazz = compile("""
+        Main {
+          combine = fn[R1, R2](struct1: { ..R1 }, struct2: { ..R2 }): { ..R1, ..R2 } -> {
+            struct { ..struct1, ..struct2 }
+          },
+          
+          main = fn(): { id: Int, name: String } -> {
+            let a = struct { id = 1 }
+            let b = struct { id = 1, name = "alice" }
+            combine(a, b)
+          }
+        }
+        """);
+
+    Object struct = invokeName(clazz, "main");
+
+    assertThat(struct).hasFieldOrPropertyWithValue("id", 1)
+        .hasFieldOrPropertyWithValue("name", "alice");
+  }
+
+  @Test
+  void genericRow_combine_conflictingFieldTypes() throws Exception {
+    // id: Int vs id: String — should be a compile error
+    var ex = assertThrows(CompilationException.class, () -> compile("""
+        Main {
+          combine = fn[R1, R2](struct1: { ..R1 }, struct2: { ..R2 }): { ..R1, ..R2 } -> {
+            struct { ..struct1, ..struct2 }
+          },
+          
+          main = fn(): { id: Int } -> {
+            let a = struct { id = 1 }
+            let b = struct { id = "abc" }
+            combine(a, b)
+          }
+        }
+        """));
+    assertThat(ex.getMessage()).containsAnyOf("type", "Type", "unify");
+  }
+
+  @Test
+  void genericRow_combine_withKnownFields() throws Exception {
+    // Return type has known fields plus two rows
+    var clazz = compile("""
+        Main {
+          combineWithTag = fn[R1, R2](struct1: { ..R1 }, struct2: { ..R2 }): { tag: String, ..R1, ..R2 } -> {
+            struct { tag = "merged", ..struct1, ..struct2 }
+          },
+          
+          main = fn(): { tag: String, x: Int, y: Int } -> {
+            let a = struct { x = 1 }
+            let b = struct { y = 2 }
+            combineWithTag(a, b)
+          }
+        }
+        """);
+
+    Object struct = invokeName(clazz, "main");
+
+    assertThat(struct).hasFieldOrPropertyWithValue("tag", "merged")
+        .hasFieldOrPropertyWithValue("x", 1)
+        .hasFieldOrPropertyWithValue("y", 2);
+  }
+
+  @Test
+  void genericRow_passthrough() throws Exception {
+    // Single row variable passed through two function calls
+    var clazz = compile("""
+        Main {
+          addTag = fn[R](s: { ..R }): { tag: String, ..R } -> {
+            struct { tag = "tagged", ..s }
+          },
+          
+          main = fn(): { tag: String, name: String } -> {
+            let s = struct { name = "bob" }
+            addTag(s)
+          }
+        }
+        """);
+
+    Object struct = invokeName(clazz, "main");
+
+    assertThat(struct).hasFieldOrPropertyWithValue("tag", "tagged")
+        .hasFieldOrPropertyWithValue("name", "bob");
   }
 
   @Test

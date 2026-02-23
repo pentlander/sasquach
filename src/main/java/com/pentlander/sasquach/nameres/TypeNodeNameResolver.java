@@ -55,8 +55,10 @@ public class TypeNodeNameResolver {
       }
       case StructTypeNode structTypeNode -> {
         structTypeNode.fieldTypeNodes().values().forEach(this::resolveTypeNode);
-        if (structTypeNode.rowModifier() instanceof NamedRow(var node)) {
-          resolveTypeNode(node);
+        for (var mod : structTypeNode.rowModifiers()) {
+          if (mod instanceof NamedRow(var node)) {
+            resolveTypeNode(node);
+          }
         }
       }
       case FunctionSignature functionSignature -> {

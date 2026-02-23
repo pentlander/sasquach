@@ -40,16 +40,33 @@ public class TypeUnifier {
           structType.memberTypes()
               .forEach((name, fieldType) -> fieldTypes.put(name, resolve(fieldType)));
 
-          RowModifier rowModifier = structType.rowModifier();
-          if (structType.rowModifier() instanceof NamedRow(Type rowType) && rowType instanceof TypeVariable typeVar) {
-            var rowStruct = typeVar.resolvedType().flatMap(Types::asStructType);
-            rowStruct.ifPresent(value -> value.memberTypes()
-                .forEach((name, fieldType) -> fieldTypes.put(name, resolve(fieldType))));
+          var remainingMods = new java.util.ArrayList<StructType.RowModifier>();
+          for (var mod : structType.rowModifiers()) {
+            if (mod instanceof NamedRow(Type rowType) && rowType instanceof TypeVariable typeVar) {
+              var rowStruct = typeVar.resolvedType().flatMap(Types::asStructType);
+              if (rowStruct.isPresent()) {
+                // Row variable resolved — merge fields and drop the modifier
+                for (var entry : rowStruct.get().memberTypes().entrySet()) {
+                  var fieldName = entry.getKey();
+                  var fieldType = resolve(entry.getValue());
+                  var existing = fieldTypes.get(fieldName);
+                  if (existing != null && !Types.isAssignable(existing, fieldType)) {
+                    throw new UnificationException(existing, fieldType);
+                  }
+                  fieldTypes.put(fieldName, fieldType);
+                }
+              } else {
+                // Row variable not yet resolved — keep the modifier
+                remainingMods.add(mod);
+              }
+            } else {
+              remainingMods.add(mod);
+            }
           }
           yield new StructType(
               structType.name(),
               structType.typeParameters(),
-              fieldTypes, rowModifier);
+              fieldTypes, remainingMods);
         }
         case ResolvedModuleNamedType namedType ->
             new ResolvedModuleNamedType(
@@ -172,17 +189,23 @@ public class TypeUnifier {
           }
         });
 
-        if (!sourceFieldTypes.isEmpty() && destStructType.rowModifier() instanceof NamedRow(
-            TypeVariable typeVar
-        )) {
-          var structType = StructType.synthetic(sourceFieldTypes);
-          unifyTypeVariable(typeVar, structType);
+        if (!sourceFieldTypes.isEmpty()) {
+          for (var mod : destStructType.rowModifiers()) {
+            if (mod instanceof NamedRow(TypeVariable typeVar)) {
+              var structType = StructType.synthetic(sourceFieldTypes);
+              unifyTypeVariable(typeVar, structType);
+              break;
+            }
+          }
         }
-        if (!destFieldTypes.isEmpty() && sourceStructType.rowModifier() instanceof NamedRow(
-            TypeVariable typeVar
-        )) {
-          var structType = StructType.synthetic(destFieldTypes);
-          unifyTypeVariable(typeVar, structType);
+        if (!destFieldTypes.isEmpty()) {
+          for (var mod : sourceStructType.rowModifiers()) {
+            if (mod instanceof NamedRow(TypeVariable typeVar)) {
+              var structType = StructType.synthetic(destFieldTypes);
+              unifyTypeVariable(typeVar, structType);
+              break;
+            }
+          }
         }
       }
       case SumType destSumType when sourceType instanceof SumType sourceSumType

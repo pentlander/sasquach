@@ -538,7 +538,7 @@ public class AstBuilder {
       case TreeKind.NAMED_TYPE -> assertNamedTypeNode(ttr, typeParams);
       case TreeKind.STRUCT_TYPE -> {
         var fields = new LinkedHashMap<UnqualifiedName, TypeNode>();
-        RowModifier rowModifier = RowModifier.none();
+        var rowModifiers = new ArrayList<RowModifier>();
         for (var it = ttr.filterChildren(TreeKind.STRUCT_TYPE_MEMBER, TreeKind.STRUCT_TYPE_SPREAD).iterator(); it.hasNext();) {
           var sttr = it.next();
           switch (sttr.treeKind()) {
@@ -552,15 +552,15 @@ public class AstBuilder {
               var namedType = sttr.eatTree(TreeKind.NAMED_TYPE);
               if (namedType != null) {
                 var namedTypeNode = (NamedTypeNode) assertNamedTypeNode(namedType, typeParams);
-                rowModifier = RowModifier.namedRow(namedTypeNode.id(), namedTypeNode.range());
+                rowModifiers.add(RowModifier.namedRow(namedTypeNode.id(), namedTypeNode.range()));
               } else {
-                rowModifier = RowModifier.unnamedRow();
+                rowModifiers.add(RowModifier.unnamedRow());
               }
             }
           }
         }
         // Not sure the typeParams field should be passed in here
-        yield new StructTypeNode(structName, typeParams, fields, rowModifier, ttr.range());
+        yield new StructTypeNode(structName, typeParams, fields, rowModifiers, ttr.range());
       }
       case TreeKind.TUPLE_TYPE -> {
         var typeNodes = ttr.filterChildren(TreeKind.TYPE_EXPR)

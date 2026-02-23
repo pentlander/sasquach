@@ -8,10 +8,8 @@ import com.pentlander.sasquach.name.StructName.SyntheticName;
 import com.pentlander.sasquach.name.UnqualifiedName;
 import com.pentlander.sasquach.runtime.StructBase;
 import com.pentlander.sasquach.type.StructType.RowModifier.NamedRow;
-import com.pentlander.sasquach.type.StructType.RowModifier.None;
 import com.pentlander.sasquach.type.StructType.RowModifier.UnnamedRow;
 import java.lang.constant.ClassDesc;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
@@ -25,10 +23,11 @@ import org.jspecify.annotations.Nullable;
  *
  * @param memberTypes Map of field names to types. Field types include any value type, as well as
  *                    functions.
+ * @param rowModifiers List of row modifiers. Empty means no row (concrete struct).
  */
 public record StructType(StructName name, List<TypeParameter> typeParameters,
                          SequencedMap<UnqualifiedName, Type> memberTypes,
-                         RowModifier rowModifier) implements ParameterizedType, VariantType,
+                         List<RowModifier> rowModifiers) implements ParameterizedType, VariantType,
     TypeNester {
   private static final String PREFIX = "Struct";
   private static final Pattern TUPLE_FIELD_PATTERN = Pattern.compile("^_[0-9]+$");
@@ -37,18 +36,18 @@ public record StructType(StructName name, List<TypeParameter> typeParameters,
       @Nullable StructName name,
       List<TypeParameter> typeParameters,
       SequencedMap<UnqualifiedName, Type> memberTypes,
-      RowModifier rowModifier
+      List<RowModifier> rowModifiers
   ) {
     this.name = requireNonNullElseGet(
         name,
         () -> SyntheticName.unqualified(PREFIX + hashFieldTypes(memberTypes)));
     this.typeParameters = typeParameters;
     this.memberTypes = memberTypes;
-    this.rowModifier = rowModifier;
+    this.rowModifiers = rowModifiers;
   }
 
   public StructType(StructName name, SequencedMap<UnqualifiedName, Type> fieldTypes) {
-    this(name, List.of(), fieldTypes, RowModifier.none());
+    this(name, List.of(), fieldTypes, List.of());
   }
 
   public static StructType synthetic(SequencedMap<UnqualifiedName, Type> memberTypes) {
@@ -119,12 +118,13 @@ public record StructType(StructName name, List<TypeParameter> typeParameters,
           .collect(joining(", "));
       if (!fieldTypesStr.isBlank()) joiner.add(fieldTypesStr);
 
-      var rowStr = switch (rowModifier) {
-        case NamedRow(var type) -> ".." + type.toPrettyString() + " ";
-        case UnnamedRow _ -> ".. ";
-        case None _ -> " ";
-      };
-      if (!rowStr.isBlank()) joiner.add(rowStr);
+      for (var mod : rowModifiers) {
+        var rowStr = switch (mod) {
+          case NamedRow(var type) -> ".." + type.toPrettyString();
+          case UnnamedRow _ -> "..";
+        };
+        joiner.add(rowStr);
+      }
 
       return joiner.toString();
     }
@@ -132,10 +132,7 @@ public record StructType(StructName name, List<TypeParameter> typeParameters,
   }
 
   public boolean isRow() {
-    return switch (rowModifier) {
-      case NamedRow _, UnnamedRow _ -> true;
-      case None _ -> false;
-    };
+    return !rowModifiers.isEmpty();
   }
 
   public sealed interface RowModifier {
@@ -148,15 +145,6 @@ public record StructType(StructName name, List<TypeParameter> typeParameters,
 
     static UnnamedRow unnamedRow() {
       return UnnamedRow.INSTANCE;
-    }
-
-    final class None implements RowModifier {
-      private static final None INSTANCE = new None();
-      private None() {}
-    }
-
-    static None none() {
-      return None.INSTANCE;
     }
   }
 }

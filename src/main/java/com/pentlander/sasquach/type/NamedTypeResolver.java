@@ -16,7 +16,6 @@ import com.pentlander.sasquach.nameres.NameResolutionResult;
 import com.pentlander.sasquach.type.MemberScopedTypeResolver.TypeMismatchError;
 import com.pentlander.sasquach.type.MemberScopedTypeResolver.UnknownType;
 import com.pentlander.sasquach.type.StructType.RowModifier.NamedRow;
-import com.pentlander.sasquach.type.StructType.RowModifier.None;
 import com.pentlander.sasquach.type.StructType.RowModifier.UnnamedRow;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -96,11 +95,10 @@ public class NamedTypeResolver {
               .entrySet()
               .stream()
               .collect(toSeqMap(Entry::getKey, e -> resolveNames(e.getValue(), typeArgs, range))),
-          switch (structType.rowModifier()) {
-            case NamedRow(var type) -> new NamedRow(resolveNames(type, typeArgs, range));
+          structType.rowModifiers().stream().map(mod -> switch (mod) {
+            case NamedRow(var type) -> (StructType.RowModifier) new NamedRow(resolveNames(type, typeArgs, range));
             case UnnamedRow unnamedRow -> unnamedRow;
-            case None none -> none;
-          });
+          }).toList());
       case FunctionType funcType -> {
         var newTypeArgs = new HashMap<>(typeArgs);
         var params = funcType.parameters()

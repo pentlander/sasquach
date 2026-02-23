@@ -5,7 +5,6 @@ import static com.pentlander.sasquach.Util.toLinkedMap;
 import com.pentlander.sasquach.Range;
 import com.pentlander.sasquach.ast.id.TypeIdentifier;
 import com.pentlander.sasquach.ast.typenode.StructTypeNode.RowModifier.NamedRow;
-import com.pentlander.sasquach.ast.typenode.StructTypeNode.RowModifier.None;
 import com.pentlander.sasquach.ast.typenode.StructTypeNode.RowModifier.UnnamedRow;
 import com.pentlander.sasquach.ast.typenode.SumTypeNode.VariantTypeNode;
 import com.pentlander.sasquach.name.QualifiedTypeName;
@@ -31,7 +30,8 @@ import org.jspecify.annotations.Nullable;
  */
 public record StructTypeNode(@Nullable QualifiedTypeName typeName,
                              List<TypeParameterNode> typeParams,
-                             SequencedMap<UnqualifiedName, TypeNode> fieldTypeNodes, RowModifier rowModifier,
+                             SequencedMap<UnqualifiedName, TypeNode> fieldTypeNodes,
+                             List<RowModifier> rowModifiers,
                              Range range) implements TypeNode, ConstructableNamedTypeNode,
     VariantTypeNode {
 
@@ -40,12 +40,11 @@ public record StructTypeNode(@Nullable QualifiedTypeName typeName,
     var typeParams = typeParams().stream().map(TypeParameterNode::toTypeParameter).toList();
     var fieldTypes = fieldTypeNodes.entrySet().stream()
         .collect(toLinkedMap(Entry::getKey, entry -> entry.getValue().type()));
-    var rowModifier = switch (rowModifier()) {
-      case NamedRow namedRow -> new StructType.RowModifier.NamedRow(namedRow.typeNode().type());
-      case None _ -> StructType.RowModifier.none();
-      case UnnamedRow _ -> StructType.RowModifier.unnamedRow();
-    };
-    return new StructType(typeName, typeParams, fieldTypes, rowModifier);
+    var rowModifiers = rowModifiers().stream().map(mod -> switch (mod) {
+      case NamedRow namedRow -> (StructType.RowModifier) new StructType.RowModifier.NamedRow(namedRow.typeNode().type());
+      case UnnamedRow _ -> (StructType.RowModifier) StructType.RowModifier.unnamedRow();
+    }).toList();
+    return new StructType(typeName, typeParams, fieldTypes, rowModifiers);
   }
 
   @Override
@@ -71,15 +70,6 @@ public record StructTypeNode(@Nullable QualifiedTypeName typeName,
 
     static UnnamedRow unnamedRow() {
       return UnnamedRow.INSTANCE;
-    }
-
-    final class None implements RowModifier {
-      private static final None INSTANCE = new None();
-      private None() {}
-    }
-
-    static None none() {
-      return None.INSTANCE;
     }
   }
 }

@@ -65,8 +65,8 @@ class MemberScopedTypeResolverTest {
   ModuleScopedTypes moduleScopedTypes;
   boolean shouldAssertErrorsEmpty = true;
 
-  public static StructType unnamed(SequencedMap<UnqualifiedName, Type> fieldTypes, RowModifier rowModifier) {
-    return new StructType(null, List.of(), fieldTypes, rowModifier);
+  public static StructType unnamed(SequencedMap<UnqualifiedName, Type> fieldTypes, RowModifier... rowModifiers) {
+    return new StructType(null, List.of(), fieldTypes, List.of(rowModifiers));
   }
 
   @BeforeEach

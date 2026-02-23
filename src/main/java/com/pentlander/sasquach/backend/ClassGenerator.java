@@ -32,7 +32,6 @@ import com.pentlander.sasquach.type.BuiltinType;
 import com.pentlander.sasquach.type.FunctionType;
 import com.pentlander.sasquach.type.SingletonType;
 import com.pentlander.sasquach.type.StructType;
-import com.pentlander.sasquach.type.StructType.RowModifier;
 import com.pentlander.sasquach.type.SumType;
 import com.pentlander.sasquach.type.Type;
 import com.pentlander.sasquach.type.TypeParameter;
@@ -258,7 +257,7 @@ class ClassGenerator {
       var typeParams = IntStream.range(0, i)
           .mapToObj(j -> new TypeParameter(new UnqualifiedTypeName("A" + j)))
           .toList();
-      var structType = new StructType(Tuple.tupleName(i), typeParams, memberTypes, RowModifier.none());
+      var structType = new StructType(Tuple.tupleName(i), typeParams, memberTypes, List.of());
       buildAddClass(structType, clb -> generateStructStart(clb,
           structType.internalClassDesc(), null,
           structType.memberTypes()));

@@ -136,8 +136,11 @@ deriveToString = comptime [R](struct: { ..R }): (({ ..R }) -> String) ->
       |> map (fieldName, value) -> "${fieldName}: ${typeof(value).module.toString(value)}"
   }
 
-addToString = comptime [R, T](module: { ..R }): { toString: (T) -> String, ..R } -> {
-  
+addToString = comptime [R, T](module: { type T, ..R }): { type T, toString: (T) -> String, ..R } 
+-> {
+  // Unsure of the actual shape of this
+  let toString = deriveToString(typeof(module).T)
+  struct { ..module, toString }
 }
 
 foo = [A](bar: A::{ name: String, .. }): List[A] -> { ... }
