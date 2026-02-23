@@ -1331,6 +1331,39 @@ public class EndToEndTest extends BaseTest {
     assertThat(ex.getMessage()).containsAnyOf("Duplicate", "duplicate", "already");
   }
 
+  @Test
+  void moduleSpread_deriveSyntax_parses() throws Exception {
+    // Verify ..Eq.derive[Person]() syntax parses and type-resolves.
+    // The derive return type { equals: fn(a: A, b: A) -> Boolean } gets A=Person,
+    // so equals(Person, Person) -> Boolean is merged into the module.
+    var clazz = compileWithStd("""
+        Main {
+          use std/Eq,
+
+          type Person = { name: String, age: Int },
+          ..Eq.derive[Person](),
+
+          main = fn(): Boolean -> true
+        }
+        """);
+    boolean result = invokeMain(clazz);
+    assertThat(result).isTrue();
+  }
+
+  @Test
+  void typeArguments_onFunctionCall() throws Exception {
+    // Basic test: explicit type arguments on a function call
+    var clazz = compile("""
+        Main {
+          identity = fn[A](x: A): A -> x,
+
+          main = fn(): Int -> identity[Int](42)
+        }
+        """);
+    int result = invokeMain(clazz);
+    assertThat(result).isEqualTo(42);
+  }
+
   // === Builtin.stub() ===
 
   @Test

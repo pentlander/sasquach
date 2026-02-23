@@ -193,6 +193,13 @@ public class AstBuilder {
       }
       case TreeKind.EXPR_APPLY -> {
         var expr = expectExpr(tr);
+        // Optional type arguments: expr[Types](args)
+        var typeArgsTr = tr.eatTree(TreeKind.TYPE_ARG_LIST);
+        var typeArgs = typeArgsTr != null
+            ? typeArgsTr.filterChildren(TreeKind.TYPE_EXPR)
+                .map(treeReader -> assertTypeNode(treeReader, List.of()))
+                .toList()
+            : List.<TypeNode>of();
         tr.expectToken(TokenType.L_PAREN);
         var args = tr.filterChildrenTrees()
             // TODO will need to be changed to work with labeled args
@@ -200,9 +207,9 @@ public class AstBuilder {
             .toList();
         yield switch (expr) {
           case VarReference(Id id) ->
-              new LocalFunctionCall(id, args, tr.range());
+              new LocalFunctionCall(id, typeArgs, args, tr.range());
           case MemberAccess(Expression structExpr, Id id) ->
-              new MemberFunctionCall(structExpr, id, args, tr.range());
+              new MemberFunctionCall(structExpr, id, typeArgs, args, tr.range());
           case ForeignFieldAccess.Static(var typeId, var id) ->
               new ForeignFunctionCall(typeId, id, args, tr.range());
           default -> throw illegalTreeKind(tr);

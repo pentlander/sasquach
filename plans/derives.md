@@ -786,36 +786,34 @@ let shape = Shape.deserialize(JacksonDeserializer.fromParser(parser))
 
 ## TODO
 
-### Step 1: `Builtin.stub()`
-- [ ] Create `src/main/sasquach/sasquach/std/builtin.sasq` with `Builtin` module
-- [ ] `stub` is a member of `Builtin`. Type checker recognizes `Builtin.stub()` calls and infers return type from the enclosing function's declared return type (no bottom type needed — just special-case this one call)
-- [ ] Codegen: `Builtin.stub()` throws `InternalCompilerException` if reached (should have been replaced by derive logic)
-- [ ] Test: function with `Builtin.stub()` body typechecks if return type is declared
+### Step 1: `Builtin.stub()` ✅
+- [x] `Builtin` module added to `std.sasq` with `stub = fn[A](): A -> Stdlib#stub()`
+- [x] Runtime `Stdlib.stub()` throws `AssertionError` if reached
+- [x] `compileWithStd()` helper in `BaseTest` for tests needing stdlib
+- [x] Tests: stub typechecks with declared return type, throws at runtime
 
-### Step 2: Module spreads
-Currently `assertStruct` in `AstBuilder` parses spreads but the `ModuleName` branch drops them — `ModuleStruct` has no `spreads` field. Also, spreads are cast to `VarReference` which fails for `..Eq.derive[T]()` (a function call).
+### Step 2: Module spreads ✅
+- [x] Spread type changed from `VarReference` to `Expression` (supports function calls)
+- [x] `ModuleStruct` gains `List<Expression> spreads` field
+- [x] Spreads wired through name resolution and type resolution
+- [x] Module-level spreads merge struct type fields into module type
+- [x] Name resolution defers unresolved calls when module has spreads
+- [x] Duplicate field detection during type resolution
+- [x] Tests: module spread typechecks, duplicate field error
 
-- [ ] Change spread parsing to accept any `Expression`, not just `VarReference`
-- [ ] Add `List<Expression> spreads` field to `ModuleStruct`
-- [ ] Wire spreads through name resolution (`MemberScopedNameResolver` / `ModuleScopedNameResolver`)
-- [ ] Wire spreads through type resolution — each spread expression resolved normally, its struct type's fields merged into module
-- [ ] Test: `LiteralStruct` spreads still work (regression)
-- [ ] Test: `ModuleStruct` spread with a simple expression works end-to-end
+### Step 3: Stdlib `derive` members ✅
+- [x] `Eq.derive = fn[A](): { equals: fn(a: A, b: A) -> Boolean } -> Builtin.stub()`
+- [x] `ToString.derive = fn[A](): { toString: fn(val: A) -> String } -> Builtin.stub()`
+- [x] `Hash.derive = fn[A](): { hashCode: fn(val: A) -> Int } -> Builtin.stub()`
+- [x] `Compare.derive = fn[A](): { compare: fn(a: A, b: A) -> Ordering } -> Builtin.stub()`
 
-### Step 3: Stdlib `derive` members
-- [ ] Add `derive` member to `Eq` module: `derive = fn[A](): { equals: fn(A, A) -> Boolean } -> Builtin.stub()`
-- [ ] Add `derive` member to `ToString` module: `derive = fn[A](): { toString: fn(A) -> String } -> Builtin.stub()`
-- [ ] Add `derive` member to `Hash` module: `derive = fn[A](): { hashCode: fn(A) -> Int } -> Builtin.stub()`
-- [ ] Add `derive` member to `Compare` module: `derive = fn[A](): { compare: fn(A, A) -> Compare.Ordering } -> Builtin.stub()`
-
-### Step 4: Derive pattern recognition in type resolution
-When type resolution encounters a module spread whose expression is `Module.derive[T]()`:
-
-- [ ] Recognize the pattern: spread expression is a `MemberFunctionCall` on a module's `derive` member
-- [ ] Read the `derive` function's declared return type
-- [ ] Instantiate type parameter `A` with the supplied type argument `T`
-- [ ] Merge the instantiated return type's fields into the module (existing struct spread merge logic)
-- [ ] Duplicate field detection: error if derive produces a field that already exists in the module
+### Step 4: Derive pattern recognition in type resolution ✅
+- [x] Parser: `[Types]` in binary state parsed as type arg list before `(`
+- [x] AstBuilder: EXPR_APPLY optionally eats TYPE_ARG_LIST
+- [x] AST: `LocalFunctionCall` and `MemberFunctionCall` gain `typeArguments` field
+- [x] Type resolution: explicit type args substitute universals instead of creating TypeVariables
+- [x] `..Eq.derive[Person]()` instantiates return type `{ equals: fn(Person, Person) -> Boolean }`
+- [x] Spread merge and duplicate field detection work with derive pattern
 
 ### Step 5: Defmod lookup + field validation
 - [ ] Implement defmod resolution: given a type, find its defining module (e.g., `String` → `String` module, `Person.T` → `Person` module)

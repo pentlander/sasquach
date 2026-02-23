@@ -591,6 +591,12 @@ public class SasquachParser {
       // foo(1 + 3, bar)
       // Foo { bar = bar }
       case BINARY -> {
+        // Type arguments on function calls: expr[Types](args)
+        // Parse the type arg list, then stay in BINARY so ( is handled next as APPLY
+        if (p.at(L_BRACK) && !p.startOfLine()) {
+          typeArgList();
+          // Stay in BINARY — next token should be ( for function call
+        }
         var op = Operator.fromToken(p.peek());
         // Only handle an APPLY with one or more args
         if (op == Operator.CLOSE_PAREN && opState.isOpen()) {

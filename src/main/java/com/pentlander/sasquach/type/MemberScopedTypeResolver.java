@@ -26,6 +26,7 @@ import com.pentlander.sasquach.ast.Pattern;
 import com.pentlander.sasquach.ast.Pattern.VariantStruct;
 import com.pentlander.sasquach.ast.Pattern.VariantTuple;
 import com.pentlander.sasquach.ast.expression.*;
+import com.pentlander.sasquach.ast.typenode.TypeNode;
 import com.pentlander.sasquach.ast.expression.BinaryExpression.BooleanExpression;
 import com.pentlander.sasquach.ast.expression.BinaryExpression.CompareExpression;
 import com.pentlander.sasquach.ast.expression.BinaryExpression.MathExpression;
@@ -162,6 +163,27 @@ public class MemberScopedTypeResolver {
             TypeParameter::name,
             param -> typeVariable(param.name().toString(), node)));
     return namedTypeResolver.resolveNames(type, typeParamToVar, node.range());
+  }
+
+  /**
+   * Substitute universal type params with explicitly provided type arguments.
+   * Used for calls like {@code Eq.derive[Person]()}.
+   */
+  private FunctionType convertExplicitTypeArgs(FunctionType type, List<TypeNode> typeArgNodes,
+      Node node) {
+    var typeParams = type.typeParameters();
+    if (typeArgNodes.size() != typeParams.size()) {
+      addError(new TypeMismatchError(
+          "Expected %d type argument(s) but found %d".formatted(typeParams.size(), typeArgNodes.size()),
+          node.range()));
+      return convertUniversals(type, node);
+    }
+    Map<UnqualifiedTypeName, Type> typeParamToType = new LinkedHashMap<>();
+    for (int i = 0; i < typeParams.size(); i++) {
+      var resolvedType = namedTypeResolver.resolveNames(typeArgNodes.get(i), Map.of());
+      typeParamToType.put(typeParams.get(i).name(), resolvedType);
+    }
+    return namedTypeResolver.resolveNames(type, typeParamToType, node.range());
   }
 
   private TypeVariable typeVariable(String name, Node context) {
@@ -670,9 +692,18 @@ public class MemberScopedTypeResolver {
     // need to replace existential types with actual types here
     var fieldType = structType.get().fieldType(name);
     if (fieldType instanceof FunctionType fieldFuncType) {
-      // We only have the function type here, not the full function. Need to figure out the right
-      // place to match up labeled args with their parameters
-      var funcType = convertUniversals(fieldFuncType, structFuncCall);
+      // If explicit type arguments are provided, use them instead of creating TypeVariables
+      var explicitTypeArgs = switch (structFuncCall) {
+        case MemberFunctionCall mfc -> mfc.typeArguments();
+        case LocalFunctionCall lfc -> lfc.typeArguments();
+        default -> List.<TypeNode>of();
+      };
+      FunctionType funcType;
+      if (!explicitTypeArgs.isEmpty()) {
+        funcType = convertExplicitTypeArgs(fieldFuncType, explicitTypeArgs, structFuncCall);
+      } else {
+        funcType = convertUniversals(fieldFuncType, structFuncCall);
+      }
       var typedFuncArgs = checkFuncArgs(name, args, funcType.parameters(), range);
       return new TBasicFunctionCall(TCallTarget.struct(structExpr),
           structFuncCall.functionId().name(),
