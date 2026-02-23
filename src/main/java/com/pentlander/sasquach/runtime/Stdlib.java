@@ -20,4 +20,14 @@ public class Stdlib {
   public static <T> boolean equals(T obj, T otherObj) {
     return Objects.equals(obj, otherObj);
   }
+
+  /**
+   * Placeholder for compiler-provided function bodies (e.g., derive functions).
+   * The compiler should replace calls to this at codegen time. If this is ever
+   * actually called at runtime, it indicates a compiler bug.
+   */
+  public static <T> T stub() {
+    throw new AssertionError(
+        "Builtin.stub() should not be called at runtime — compiler should have replaced this");
+  }
 }

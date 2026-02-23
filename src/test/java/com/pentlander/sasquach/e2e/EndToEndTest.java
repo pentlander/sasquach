@@ -3,6 +3,7 @@ package com.pentlander.sasquach.e2e;
 import static com.pentlander.sasquach.TestUtils.invokeMain;
 import static com.pentlander.sasquach.TestUtils.invokeName;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import com.pentlander.sasquach.BaseTest;
@@ -1294,6 +1295,44 @@ public class EndToEndTest extends BaseTest {
         }
         """));
     assertThat(ex.getMessage()).doesNotContain("unknown");
+  }
+
+  // === Builtin.stub() ===
+
+  @Test
+  void builtinStub_typechecksWithDeclaredReturnType() throws Exception {
+    // Builtin.stub() should typecheck — the function is a placeholder whose body
+    // the compiler replaces. At runtime, calling it throws AssertionError.
+    var clazz = compileWithStd("""
+        Main {
+          use std/Builtin,
+
+          myFunc = fn(): Int -> Builtin.stub(),
+
+          main = fn(): Boolean -> {
+            // Don't call myFunc — just verify the module compiles
+            true
+          }
+        }
+        """);
+    boolean result = invokeMain(clazz);
+    assertThat(result).isTrue();
+  }
+
+  @Test
+  void builtinStub_throwsAtRuntime() throws Exception {
+    var clazz = compileWithStd("""
+        Main {
+          use std/Builtin,
+
+          myFunc = fn(): String -> Builtin.stub(),
+
+          main = fn(): String -> myFunc()
+        }
+        """);
+    assertThatThrownBy(() -> invokeMain(clazz))
+        .cause()
+        .isInstanceOf(AssertionError.class);
   }
 
   // === Derive tests ===

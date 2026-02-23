@@ -39,6 +39,11 @@ public abstract class BaseTest {
     return compileMain(source, NONE);
   }
 
+  /** Returns the class {@code main.Main} with stdlib included */
+  protected final Class<?> compileWithStd(String source) throws ClassNotFoundException, CompilationException {
+    return compileMain(source, INCLUDE_STD);
+  }
+
   @SuppressWarnings("unused")
   protected final Class<?> compileDebug(String source) throws ClassNotFoundException, CompilationException {
     return compileMain(source, DUMP_CLASSES);

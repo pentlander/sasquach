@@ -488,6 +488,12 @@ Hash {
   }
 }
 
+Builtin {
+  use foreign com/pentlander/sasquach/runtime/Stdlib,
+
+  stub = fn[A](): A -> Stdlib#stub(),
+}
+
 Map {
   use foreign java/util/HashMap,
   use foreign java/util/Set,
