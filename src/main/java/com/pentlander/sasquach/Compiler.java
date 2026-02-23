@@ -25,10 +25,42 @@ import java.util.stream.Stream;
 import org.atteo.classindex.ClassIndex;
 
 public class Compiler {
+  private static volatile StdlibCache stdlibCache;
   private final Set<Option> options;
 
   public Compiler(Set<Option> options) {
     this.options = options;
+  }
+
+  private record StdlibCache(Sources sources, List<CompilationUnit> compilationUnits) {}
+
+  private StdlibCache getStdlib() throws CompilationException {
+    var cache = stdlibCache;
+    if (cache != null) return cache;
+
+    Sources stdSources;
+    try {
+      stdSources = findFiles(Path.of("src/main/sasquach/sasquach"));
+    } catch (IOException e) {
+      throw new UncheckedIOException(e);
+    }
+
+    var compUnits = new ArrayList<CompilationUnit>();
+    for (Source source : stdSources.values()) {
+      var result = SasquachParser.parse(source);
+      result.errors().throwIfNotEmpty(stdSources);
+
+      var compilationUnit = result.item();
+      compUnits.add(compilationUnit);
+
+      var validator = new AstValidator(compilationUnit);
+      var compileErrors = validator.validate();
+      if (!compileErrors.isEmpty()) throw new CompilationException(source, compileErrors);
+    }
+
+    cache = new StdlibCache(stdSources, List.copyOf(compUnits));
+    stdlibCache = cache;
+    return cache;
   }
 
   Sources findFiles(List<Path> sourcePaths) throws IOException {
@@ -103,14 +135,17 @@ public class Compiler {
 
   public BytecodeResult compile(Sources sources) throws CompilationException {
     Sources combinedSources;
-    try {
-      combinedSources = options.contains(Option.NO_STD) ? sources
-          : findFiles(Path.of("src/main/sasquach/sasquach")).merge(sources);
-    } catch (IOException e) {
-      throw new UncheckedIOException(e);
-    }
     var compUnits = new ArrayList<CompilationUnit>();
-    for (Source source : combinedSources.values()) {
+
+    if (!options.contains(Option.NO_STD)) {
+      var stdlib = getStdlib();
+      combinedSources = stdlib.sources().merge(sources);
+      compUnits.addAll(stdlib.compilationUnits());
+    } else {
+      combinedSources = sources;
+    }
+
+    for (Source source : sources.values()) {
       var result = SasquachParser.parse(source);
       result.errors().throwIfNotEmpty(combinedSources);
 
