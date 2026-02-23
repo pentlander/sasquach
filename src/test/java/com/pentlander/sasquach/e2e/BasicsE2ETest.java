@@ -394,7 +394,7 @@ public class BasicsE2ETest extends BaseTest {
     assertThat(result).isEqualTo(actualResult);
   }
 
-  @Test @Disabled("EXPR_NEGATE not handled in AstBuilder.assertExpr")
+  @Test
   void negateExpression() throws Exception {
     var clazz = compile("""
         Main {
@@ -405,7 +405,7 @@ public class BasicsE2ETest extends BaseTest {
     assertThat(result).isEqualTo(-8);
   }
 
-  @Test @Disabled("EXPR_NEGATE not handled in AstBuilder.assertExpr")
+  @Test
   void negateLiteral() throws Exception {
     var clazz = compile("""
         Main {

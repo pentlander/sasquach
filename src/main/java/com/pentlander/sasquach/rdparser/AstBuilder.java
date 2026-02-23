@@ -148,6 +148,10 @@ public class AstBuilder {
         tr.expectToken(TokenType.BANG);
         yield new Not(expectExpr(tr), tr.range());
       }
+      case TreeKind.EXPR_NEGATE -> {
+        tr.expectToken(TokenType.MINUS);
+        yield new Negate(expectExpr(tr), tr.range());
+      }
       case TreeKind.EXPR_BIN_MATH -> {
         var leftExpr = expectExpr(tr);
         var token = tr.expectToken();

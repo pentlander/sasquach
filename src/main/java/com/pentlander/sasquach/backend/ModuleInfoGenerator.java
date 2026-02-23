@@ -5,8 +5,7 @@ import static java.util.Objects.requireNonNull;
 import java.lang.classfile.ClassFile;
 import java.lang.classfile.attribute.ModuleAttribute;
 import java.lang.classfile.attribute.ModuleRequireInfo;
-import java.lang.classfile.components.ClassPrinter;
-import java.lang.classfile.components.ClassPrinter.Verbosity;
+
 import java.lang.constant.ModuleDesc;
 import java.lang.constant.PackageDesc;
 import java.lang.reflect.AccessFlag;
@@ -50,7 +49,7 @@ public class ModuleInfoGenerator {
     var classFile = ClassFile.of();
     var bytes = classFile.buildModule(modAttribute);
     classFile.verify(bytes).stream().findFirst().ifPresent(err -> {
-      ClassPrinter.toYaml(classFile.parse(bytes), Verbosity.CRITICAL_ATTRIBUTES, System.err::printf);
+      System.err.println("Module verification failed: " + err.getMessage());
       throw err;
     });
 

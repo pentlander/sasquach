@@ -42,7 +42,7 @@ public final class StructGenerator {
               var fieldType = entry.getValue();
               var typeKind = TypeKind.from(fieldType);
               cob.aload(0)
-                  .loadInstruction(typeKind, slot++)
+                  .loadLocal(typeKind, slot++)
                   .putfield(structDesc, fieldName, fieldType);
             }
             cob.return_();

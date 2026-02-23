@@ -52,8 +52,7 @@ import java.lang.classfile.TypeKind;
 import java.lang.classfile.attribute.PermittedSubclassesAttribute;
 import java.lang.classfile.attribute.SignatureAttribute;
 import java.lang.classfile.attribute.SourceFileAttribute;
-import java.lang.classfile.components.ClassPrinter;
-import java.lang.classfile.components.ClassPrinter.Verbosity;
+
 import java.lang.constant.ClassDesc;
 import java.lang.constant.ConstantDescs;
 import java.lang.constant.DynamicCallSiteDesc;
@@ -147,7 +146,7 @@ class ClassGenerator {
             var fieldName = entry.getKey().toString();
             var fieldType = entry.getValue().classDesc();
             cob.aload(0)
-                .loadInstruction(TypeKind.from(fieldType), slot++)
+                .loadLocal(TypeKind.from(fieldType), slot++)
                 .putfield(structDesc, fieldName, fieldType);
           }
           cob.return_();
@@ -189,7 +188,7 @@ class ClassGenerator {
       handler.accept(clb);
     });
     classFile.verify(bytes).stream().findFirst().ifPresent(err -> {
-      ClassPrinter.toYaml(classFile.parse(bytes), Verbosity.CRITICAL_ATTRIBUTES, System.err::printf);
+      System.err.println("Class verification failed: " + err.getMessage());
       throw err;
     });
     return bytes;
@@ -331,8 +330,8 @@ class ClassGenerator {
       var falseLabel = cob.newLabel();
       var thisSlot = cob.receiverSlot();
       var otherSlot = cob.parameterSlot(0);
-      var castOtherSlot = cob.allocateLocal(TypeKind.ReferenceType);
-      cob.aload(otherSlot).instanceof_(structDesc).ifeq(falseLabel)
+      var castOtherSlot = cob.allocateLocal(TypeKind.REFERENCE);
+      cob.aload(otherSlot).instanceOf(structDesc).ifeq(falseLabel)
           .aload(otherSlot)
           .checkcast(structDesc)
           .astore(castOtherSlot);
@@ -467,11 +466,11 @@ class ClassGenerator {
         }
 
         var funcTypeDesc = funcType.functionTypeDesc().insertParameterTypes(0, Func.CD, ConstantDescs.CD_Object);
-        cob.invokeDynamicInstruction(DynamicCallSiteDesc.of(
+        cob.invokedynamic(DynamicCallSiteDesc.of(
             StructDispatch.MHD_BOOTSTRAP_MEMBER,
             StandardOperation.CALL.toString(),
             funcTypeDesc));
-        cob.returnInstruction(TypeKind.from(funcType.returnType().classDesc()));
+        cob.return_(TypeKind.from(funcType.returnType().classDesc()));
       });
     });
   }
@@ -513,7 +512,7 @@ class ClassGenerator {
         var returnExpr = function.expression();
         if (returnExpr != null) {
           exprGenerator.generateExpr(returnExpr);
-          cob.returnInstruction(TypeKind.from(returnExpr.type().classDesc()));
+          cob.return_(TypeKind.from(returnExpr.type().classDesc()));
         } else {
           cob.return_();
         }

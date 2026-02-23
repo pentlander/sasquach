@@ -312,6 +312,7 @@ public class MemberScopedNameResolver {
       case PipeOperator pipeOperator -> resolve(pipeOperator);
       case Match match -> resolve(match);
       case Not not -> resolve(not.expression());
+      case Negate negate -> resolve(negate.expression());
     }
   }
 

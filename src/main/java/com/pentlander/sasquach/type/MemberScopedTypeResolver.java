@@ -368,6 +368,10 @@ public class MemberScopedTypeResolver {
         var tExpr = check(notExpr, BuiltinType.BOOLEAN);
         yield new TNot(tExpr, range);
       }
+      case Negate(var innerExpr, var range) -> {
+        var tExpr = infer(innerExpr);
+        yield new TNegate(tExpr, range);
+      }
     };
 
     memoizeExpr(expr,

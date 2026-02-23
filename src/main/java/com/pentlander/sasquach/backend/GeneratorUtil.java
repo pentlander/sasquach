@@ -43,13 +43,13 @@ public final class GeneratorUtil {
     };
 
     if (isField) {
-      cob.fieldInstruction(
+      cob.fieldAccess(
           opCode,
           methodHandleDesc.owner(),
           methodHandleDesc.methodName(),
           ClassDesc.ofDescriptor(methodHandleDesc.lookupDescriptor()));
     } else {
-      cob.invokeInstruction(
+      cob.invoke(
           opCode,
           methodHandleDesc.owner(),
           methodHandleDesc.methodName(),
@@ -90,7 +90,7 @@ public final class GeneratorUtil {
    */
   static void tryBox(CodeBuilder cob, Type actualType, Type expectedType) {
     var expectedTypeKind = TypeKind.from(expectedType.classDesc());
-    if (expectedTypeKind.equals(TypeKind.ReferenceType)) {
+    if (expectedTypeKind.equals(TypeKind.REFERENCE)) {
       box(cob, actualType);
     }
   }
@@ -99,15 +99,15 @@ public final class GeneratorUtil {
     var falseLabel = cob.newLabel();
     var endLabel = cob.newLabel();
     switch (typeKind) {
-      case BooleanType, ByteType, CharType, ShortType, IntType  -> cob.if_icmpne(falseLabel);
-      case LongType -> cob.lcmp().ifne(falseLabel);
-      case FloatType -> cob.fcmpl().ifne(falseLabel);
-      case DoubleType -> cob.dcmpl().ifne(falseLabel);
-      case ReferenceType -> {
+      case BOOLEAN, BYTE, CHAR, SHORT, INT  -> cob.if_icmpne(falseLabel);
+      case LONG -> cob.lcmp().ifne(falseLabel);
+      case FLOAT -> cob.fcmpl().ifne(falseLabel);
+      case DOUBLE -> cob.dcmpl().ifne(falseLabel);
+      case REFERENCE -> {
         cob.invokevirtual(ConstantDescs.CD_Object, "equals", MTD_EQUALS);
         return;
       }
-      case VoidType -> throw new IllegalStateException();
+      case VOID -> throw new IllegalStateException();
     }
     cob.iconst_1().goto_(endLabel).labelBinding(falseLabel).iconst_0().labelBinding(endLabel);
   }
@@ -118,8 +118,8 @@ public final class GeneratorUtil {
     }
 
     var typeKind = TypeKind.from(type.classDesc());
-    if (typeKind != TypeKind.VoidType) {
-      cob.loadInstruction(typeKind, idx);
+    if (typeKind != TypeKind.VOID) {
+      cob.loadLocal(typeKind, idx);
     } else {
       cob.aconst_null();
     }

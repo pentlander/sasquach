@@ -43,6 +43,7 @@ import java.lang.classfile.Label;
 import java.lang.classfile.Opcode;
 import java.lang.classfile.TypeKind;
 import java.lang.classfile.instruction.LocalVariable;
+import java.lang.classfile.instruction.OperatorInstruction;
 import java.lang.classfile.instruction.SwitchCase;
 import java.lang.constant.ClassDesc;
 import java.lang.constant.ConstantDesc;
@@ -155,6 +156,18 @@ final class ExpressionGenerator {
         generate(not.expr());
         cob.ifThenElse(CodeBuilder::iconst_0, CodeBuilder::iconst_1);
       }
+      case TNegate negate -> {
+        generate(negate.expr());
+        // Emit ineg/lneg/fneg/dneg bytecode
+        var opcode = switch (TypeKind.from(negate.type().classDesc())) {
+          case INT -> Opcode.INEG;
+          case LONG -> Opcode.LNEG;
+          case FLOAT -> Opcode.FNEG;
+          case DOUBLE -> Opcode.DNEG;
+          default -> throw new IllegalStateException("Cannot negate type: " + negate.type());
+        };
+        cob.with(OperatorInstruction.of(opcode));
+      }
       case TPrintStatement printStatement -> {
         var printStreamDesc = classDesc(PrintStream.class);
         cob.getstatic(classDesc(System.class), "out", printStreamDesc);
@@ -162,8 +175,8 @@ final class ExpressionGenerator {
         generate(expr);
         var typeKind = TypeKind.from(type(expr).classDesc());
         var classDesc = switch (typeKind) {
-          case ReferenceType -> ConstantDescs.CD_Object;
-          default -> ClassDesc.ofDescriptor(typeKind.descriptor());
+          case REFERENCE -> ConstantDescs.CD_Object;
+          default -> typeKind.upperBound();
         };
         var methodType = MethodTypeDesc.of(ConstantDescs.CD_void, classDesc);
         cob.invokevirtual(printStreamDesc, "println", methodType);
@@ -243,7 +256,7 @@ final class ExpressionGenerator {
               case TIMES -> Opcode.IMUL;
               case DIVIDE -> Opcode.IDIV;
             };
-            cob.operatorInstruction(opcode);
+            cob.with(OperatorInstruction.of(opcode));
           }
           case TBinaryExpression.TCompareExpression cmpExpr -> {
             generate(binExpr.left());
@@ -309,7 +322,7 @@ final class ExpressionGenerator {
           case FieldAccessKind.INSTANCE -> Opcode.GETFIELD;
           case FieldAccessKind.STATIC -> Opcode.GETSTATIC;
         };
-        cob.fieldInstruction(
+        cob.fieldAccess(
             opCode,
             ownerType.classDesc(),
             id.name().toString(),
@@ -324,10 +337,21 @@ final class ExpressionGenerator {
         loopLabels.removeLast();
       }
       case TRecur recur -> {
+        // Evaluate all args into temporaries first to avoid overwriting loop vars
+        // that are referenced by later args (e.g. recur(i + 1, sum + i))
+        var tempIdxs = new int[recur.arguments().size()];
+        for (int i = 0; i < recur.arguments().size(); i++) {
+          var arg = recur.arguments().get(i);
+          generate(arg);
+          int tempIdx = localVarMeta.pushHidden();
+          generateStoreVar(cob, type(arg), tempIdx);
+          tempIdxs[i] = tempIdx;
+        }
+        // Now store from temporaries into the actual loop variables
         for (int i = 0; i < recur.arguments().size(); i++) {
           var arg = recur.arguments().get(i);
           var varDecl = recur.localVars().get(i);
-          generate(arg);
+          GeneratorUtil.generateLoadVar(cob, type(arg), tempIdxs[i]);
           generateStoreVar(cob, type(arg), localVarMeta.get(varDecl).idx());
         }
         cob.goto_(loopLabels.getLast());
@@ -347,7 +371,7 @@ final class ExpressionGenerator {
           GeneratorUtil.box(cob, capture.variableType());
           cob.aastore();
         }
-        cob.invokeDynamicInstruction(FuncBootstrap.bootstrapFuncInit(anonFuncName, funcTypeDesc));
+        cob.invokedynamic(FuncBootstrap.bootstrapFuncInit(anonFuncName, funcTypeDesc));
       }
       case TApplyOperator applyOperator -> generate(applyOperator.functionCall());
       case TMatch match -> {
@@ -364,14 +388,14 @@ final class ExpressionGenerator {
             .map(GeneratorUtil::internalClassDesc)
             .toArray(ConstantDesc[]::new);
         var callSiteDesc = SwitchBootstraps.DCSD_SWITCH.withArgs(branchTypes);
-        cob.invokeDynamicInstruction(callSiteDesc);
+        cob.invokedynamic(callSiteDesc);
 
         var switchCases = new ArrayList<SwitchCase>(branches.size());
         for (int i = 0; i < branches.size(); i++) {
           switchCases.add(SwitchCase.of(i, cob.newLabel()));
         }
         var defaultLabel = cob.newLabel();
-        cob.tableSwitchInstruction(0, branches.size() - 1, defaultLabel, switchCases)
+        cob.tableswitch(0, branches.size() - 1, defaultLabel, switchCases)
             .labelBinding(defaultLabel);
 
         var exDesc = classDesc(MatchException.class);
@@ -383,7 +407,7 @@ final class ExpressionGenerator {
             ConstantDescs.CD_String,
             ConstantDescs.CD_Throwable);
         generate(methodDesc);
-        cob.throwInstruction();
+        cob.athrow();
 
         var endLabel = cob.newLabel();
         for (int i = 0; i < branches.size(); i++) {
@@ -469,7 +493,7 @@ final class ExpressionGenerator {
 
           var elementClassDesc = arrayType.elementType().classDesc();
           var typeKind = TypeKind.from(elementClassDesc);
-          if (typeKind == TypeKind.ReferenceType) {
+          if (typeKind == TypeKind.REFERENCE) {
             cob.anewarray(elementClassDesc);
           } else {
             cob.newarray(typeKind);
@@ -478,7 +502,7 @@ final class ExpressionGenerator {
           for (int i = varargsIdx; i < args.size(); i++) {
             cob.dup().ldc(arrIdx++);
             generate(args.get(i));
-            cob.arrayStoreInstruction(typeKind);
+            cob.arrayStore(typeKind);
           }
         } else {
           args.forEach(this::generate);
@@ -509,7 +533,7 @@ final class ExpressionGenerator {
 
         generateArgs(structFuncCall.typedArgs(), funcType.parameters());
         var funcTypeDesc = funcType.functionTypeDesc().insertParameterTypes(0, Func.CD, ConstantDescs.CD_Object);
-        cob.invokeDynamicInstruction(DynamicCallSiteDesc.of(
+        cob.invokedynamic(DynamicCallSiteDesc.of(
             StructDispatch.MHD_BOOTSTRAP_MEMBER,
             StandardOperation.CALL.toString(),
             funcTypeDesc));
@@ -533,7 +557,7 @@ final class ExpressionGenerator {
         .toString();
     var typeDesc = MethodTypeDesc.of(fieldType.classDesc(), CD_STRUCT_BASE);
 
-    cob.invokeDynamicInstruction(DynamicCallSiteDesc.of(StructDispatch.MHD_BOOTSTRAP_MEMBER, operation, typeDesc));
+    cob.invokedynamic(DynamicCallSiteDesc.of(StructDispatch.MHD_BOOTSTRAP_MEMBER, operation, typeDesc));
   }
 
   private void generateArgs(TArgs typedArgs, List<FunctionType.Param> params) {
@@ -579,7 +603,7 @@ final class ExpressionGenerator {
       var typeDesc = MethodTypeDesc.of(structType.classDesc(), paramClassDescs);
       var callSiteDesc = DynamicCallSiteDesc.of(StructDispatch.MHD_BOOTSTRAP_SPREAD, typeDesc)
           .withArgs(fieldNames);
-      cob.invokeDynamicInstruction(callSiteDesc);
+      cob.invokedynamic(callSiteDesc);
       return;
     }
     generateNewDup(structClassDesc);
@@ -602,7 +626,7 @@ final class ExpressionGenerator {
   }
 
   private static void generateStoreVar(CodeBuilder cob, Type type, int idx) {
-    cob.storeInstruction(TypeKind.from(type.classDesc()), idx);
+    cob.storeLocal(TypeKind.from(type.classDesc()), idx);
   }
 
   private void generateBlock(TBlock block) {

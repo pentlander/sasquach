@@ -870,7 +870,7 @@ public class EndToEndTest extends BaseTest {
 
   // ── Loop/Recur ──────────────────────────────────────────────
 
-  @Test @Disabled("Loop with multiple accumulators returns wrong value (20 instead of 15)")
+  @Test
   void loopRecur_multipleAccumulators() throws Exception {
     var clazz = compile("""
         Main {
