@@ -160,7 +160,7 @@ public class BasicsE2ETest extends BaseTest {
 
   @Nested
   class ForeignMemberAccessTest extends BaseTest {
-    @Test @Disabled("Is broken and hasn't been needed yet")
+    @Test @Disabled("Foreign instance field access (box#i) not implemented — needs parser, name res, type res, codegen")
     void field() throws Exception {
       cl.linkClass(IntBox.class);
 

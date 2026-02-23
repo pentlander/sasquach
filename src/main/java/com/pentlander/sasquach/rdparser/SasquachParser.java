@@ -374,9 +374,9 @@ public class SasquachParser {
     }
 
     public boolean higherPrecedenceThan(Operator other) {
-      // TODO remove this hack
-      if (this == PIPE && other == PIPE) return true;
-      return precedence < other.precedence;
+      // Same precedence is treated as left-associative (<=), which makes
+      // a |> b() |> c() parse as (a |> b()) |> c() and 1 + 2 + 3 as (1 + 2) + 3
+      return precedence <= other.precedence;
     }
 
     public TreeKind toTreeKind() {
