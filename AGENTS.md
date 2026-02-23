@@ -69,6 +69,7 @@ Source (.sasq) → Scanner → Parser → AstValidator → NameResolver → Type
 - **Typed AST nodes** prefixed with `T` (e.g., `TModuleDeclaration`, `TNamedFunction`)
 - **Error handling** via `RangedError` with source location tracking
 - **Nullness** annotations from jspecify (`@NullUnmarked`)
+- **Use typed names and IDs, not strings** — The codebase has dedicated types like `UnqualifiedName`, `QualifiedModuleName`, `QualifiedTypeName`, `UnqualifiedTypeName`, `Id`, `TypeId`, etc. Use these instead of raw `String` for names, identifiers, and qualified references. Convert to `String` only at serialization boundaries (e.g., bootstrap args, JVM descriptors). When adding new data that represents a name or identity, use the appropriate existing type or create one — don't pass strings around.
 
 ## Key Architecture Notes
 

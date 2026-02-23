@@ -70,8 +70,7 @@ public final class DeriveDispatch {
         var mh = implLookup.findStatic(DeriveDispatch.class, "toStringImpl",
             MethodType.methodType(String.class, String[].class, MethodHandle[].class,
                 MethodHandle[].class, Object.class));
-        yield MethodHandles.insertArguments(mh, 0,
-            (Object) fieldNames, fieldGetters, traitFuncs);
+        yield MethodHandles.insertArguments(mh, 0, fieldNames, fieldGetters, traitFuncs);
       }
       case "hashCode" -> {
         var mh = implLookup.findStatic(DeriveDispatch.class, "hashCodeImpl",

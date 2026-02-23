@@ -197,9 +197,7 @@ public class ModuleScopedTypeResolver {
 
     // For each field, determine the provider module that has the trait function.
     // Validate at compile time that every field's type has the required function.
-    var traitFuncNames = spreadStructType.memberTypes().keySet().stream()
-        .map(UnqualifiedName::toString)
-        .toList();
+    var traitFuncNames = spreadStructType.memberTypes().keySet().stream().toList();
 
     var providerModules = new QualifiedModuleName[fieldNames.length];
     var fieldTypes = memberTypes.values().toArray(Type[]::new);
@@ -231,7 +229,7 @@ public class ModuleScopedTypeResolver {
   private static final PackageName STD_PACKAGE = new PackageName("std");
 
   @Nullable
-  private QualifiedModuleName getProviderModule(Type type, List<String> traitFuncNames,
+  private QualifiedModuleName getProviderModule(Type type, List<UnqualifiedName> traitFuncNames,
       LinkedHashMap<UnqualifiedName, Type> inProgressFields, Range range) {
     // Unwrap named type wrappers
     var unwrapped = switch (type) {
@@ -274,16 +272,16 @@ public class ModuleScopedTypeResolver {
     } else {
       moduleType = moduleTypeProvider.getModuleType(moduleName);
     }
-    if (moduleType != null) {
-      for (var funcName : traitFuncNames) {
-        var ft = moduleType.fieldType(new UnqualifiedName(funcName));
-        if (!(ft instanceof FunctionType)) {
-              errors.add(new BasicError(
-              "Type '%s' does not support '%s' — module '%s' has no '%s' function"
-                  .formatted(unwrapped.toPrettyString(), funcName, moduleName, funcName),
-              range));
-          return null;
-        }
+    for (var funcName : traitFuncNames) {
+      var ft = moduleType.fieldType(funcName);
+      if (!(ft instanceof FunctionType)) {
+        errors.add(new BasicError("Type '%s' does not support '%s' — module '%s' has no '%s' function".formatted(
+            unwrapped.toPrettyString(),
+            funcName,
+            moduleName,
+            funcName),
+            range));
+        return null;
       }
     }
 
