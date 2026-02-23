@@ -344,8 +344,14 @@ public class MemberScopedNameResolver {
   private void resolve(FunctionCall functionCall) {
     functionCall.arguments().forEach(this::resolve);
     switch (functionCall) {
-      case LocalFunctionCall localFuncCall -> resolve(localFuncCall);
-      case MemberFunctionCall memberFuncCall -> resolve(memberFuncCall.structExpression());
+      case LocalFunctionCall localFuncCall -> {
+        resolve(localFuncCall);
+        localFuncCall.typeArguments().forEach(this::resolveTypeNames);
+      }
+      case MemberFunctionCall memberFuncCall -> {
+        resolve(memberFuncCall.structExpression());
+        memberFuncCall.typeArguments().forEach(this::resolveTypeNames);
+      }
       case ForeignFunctionCall foreignFunctionCall -> resolve(foreignFunctionCall);
     }
   }

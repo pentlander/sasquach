@@ -6,8 +6,10 @@ import com.pentlander.sasquach.BasicError;
 import com.pentlander.sasquach.RangedErrorList;
 import com.pentlander.sasquach.RangedErrorList.Builder;
 import com.pentlander.sasquach.ast.ModuleDeclaration;
+import com.pentlander.sasquach.ast.expression.Expression;
 import com.pentlander.sasquach.ast.expression.LocalFunctionCall;
 import com.pentlander.sasquach.ast.expression.LocalVariable;
+import com.pentlander.sasquach.ast.expression.MemberFunctionCall;
 import com.pentlander.sasquach.ast.expression.NamedFunction;
 import com.pentlander.sasquach.ast.expression.VarReference;
 import com.pentlander.sasquach.name.QualifiedModuleName;
@@ -23,6 +25,7 @@ import com.pentlander.sasquach.nameres.MemberScopedNameResolver.VariantStructCon
 import com.pentlander.sasquach.nameres.NameResolutionResult;
 import com.pentlander.sasquach.tast.TModuleDeclaration;
 import com.pentlander.sasquach.tast.TNamedFunction;
+import com.pentlander.sasquach.tast.expression.TModuleStruct;
 import com.pentlander.sasquach.tast.expression.TModuleStruct.TypeDef;
 import com.pentlander.sasquach.tast.expression.TModuleStructBuilder;
 import com.pentlander.sasquach.tast.expression.TStruct.TField;
@@ -101,12 +104,14 @@ public class ModuleScopedTypeResolver {
     });
 
     // Resolve module spreads — each spread expression must evaluate to a struct type,
-    // and its fields are merged into the module
+    // and its fields are merged into the module.
+    // Derive spreads (..Trait.derive[T]()) are detected and produce DerivedFunc entries.
+    var derivedFunctions = new ArrayList<TModuleStruct.DerivedFunc>();
     struct.spreads().forEach(spreadExpr -> {
       var resolver = new MemberScopedTypeResolver(nameResolutionResult, modScopedTypes);
       var result = resolver.checkSpreadExpression(spreadExpr);
       errors.addAll(result.errors());
-      if (result.getType() instanceof StructType spreadStructType) {
+      if (result.type() instanceof StructType spreadStructType) {
         for (var entry : spreadStructType.memberTypes().entrySet()) {
           var existing = fieldTypes.put(entry.getKey(), entry.getValue());
           if (existing != null) {
@@ -115,6 +120,8 @@ public class ModuleScopedTypeResolver {
                 spreadExpr.range()));
           }
         }
+        // Detect derive pattern: ..Module.derive[T]()
+        derivedFunctions.addAll(detectDeriveSpread(spreadExpr, spreadStructType));
       }
     });
 
@@ -128,10 +135,62 @@ public class ModuleScopedTypeResolver {
     typedStructBuilder.name(struct.moduleName())
         .typeDefs(typeDefs)
         .fields(typedFields)
+        .derivedFunctions(derivedFunctions)
         .range(struct.range());
 
     thisStructType = new StructType(struct.name(), fieldTypes);
     return thisStructType;
+  }
+
+  /**
+   * Detect if a spread expression is a derive pattern: {@code ..Module.derive[T]()}.
+   * If so, return DerivedFunc entries for each function in the spread's struct type.
+   * Returns an empty list if not a derive pattern.
+   */
+  private List<TModuleStruct.DerivedFunc> detectDeriveSpread(Expression spreadExpr,
+      StructType spreadStructType) {
+    if (!(spreadExpr instanceof MemberFunctionCall mfc)) return List.of();
+    if (!mfc.functionId().name().toString().equals("derive")) return List.of();
+    if (mfc.typeArguments().isEmpty()) return List.of();
+
+    // Get trait module name from the struct expression (e.g. "Eq" from Eq.derive[Person]())
+    String traitName;
+    if (mfc.structExpression() instanceof VarReference vr) {
+      traitName = vr.name().toString();
+    } else {
+      return List.of();
+    }
+
+    // Resolve the target type from the type argument
+    var targetTypeNode = mfc.typeArguments().getFirst();
+    var resolvedTargetType = namedTypeResolver.resolveNames(targetTypeNode, Map.of());
+    // Unwrap named type wrappers to get the underlying type
+    var targetType = switch (resolvedTargetType) {
+      case ResolvedModuleNamedType rmt -> rmt.type();
+      case ResolvedLocalNamedType rlt -> rlt.type();
+      default -> resolvedTargetType;
+    };
+
+    // Get field info from the target type
+    if (!(targetType instanceof StructType targetStructType)) {
+      // TODO: handle sum types in the future
+      return List.of();
+    }
+
+    var memberTypes = targetStructType.memberTypes();
+    var fieldNames = memberTypes.keySet().stream()
+        .map(UnqualifiedName::toString)
+        .toArray(String[]::new);
+
+    // Create a DerivedFunc for each function in the spread struct type
+    var result = new ArrayList<TModuleStruct.DerivedFunc>();
+    for (var entry : spreadStructType.memberTypes().entrySet()) {
+      if (entry.getValue() instanceof FunctionType ft) {
+        result.add(new TModuleStruct.DerivedFunc(
+            traitName, entry.getKey(), ft, targetType, fieldNames));
+      }
+    }
+    return result;
   }
 
   public TypeResolutionResult resolveFunctions() {

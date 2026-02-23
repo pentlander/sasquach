@@ -18,6 +18,7 @@ import com.pentlander.sasquach.name.QualifiedModuleName;
 import com.pentlander.sasquach.name.UnqualifiedName;
 import com.pentlander.sasquach.name.UnqualifiedTypeName;
 import com.pentlander.sasquach.runtime.StructBase;
+import com.pentlander.sasquach.runtime.bootstrap.DeriveDispatch;
 import com.pentlander.sasquach.runtime.bootstrap.Func;
 import com.pentlander.sasquach.runtime.bootstrap.StructDispatch;
 import com.pentlander.sasquach.tast.TFunctionParameter;
@@ -53,6 +54,7 @@ import java.lang.classfile.attribute.SignatureAttribute;
 import java.lang.classfile.attribute.SourceFileAttribute;
 
 import java.lang.constant.ClassDesc;
+import java.lang.constant.ConstantDesc;
 import java.lang.constant.ConstantDescs;
 import java.lang.constant.DynamicCallSiteDesc;
 import java.lang.constant.MethodHandleDesc;
@@ -393,7 +395,45 @@ class ClassGenerator {
         setContext(function);
         generateFunction(clb, function.name().toString(), function.function());
       }
+
+      // Generate derived methods (backed by invokedynamic)
+      for (var derived : moduleStruct.derivedFunctions()) {
+        generateDerivedFunction(clb, structType.internalClassDesc(), derived);
+      }
     }
+  }
+
+  private void generateDerivedFunction(ClassBuilder clb, ClassDesc ownerClassDesc,
+      TModuleStruct.DerivedFunc derived) {
+    var funcType = derived.functionType();
+    var funcName = derived.functionName().toString();
+    var fieldNames = derived.fieldNames();
+
+    // Bootstrap args: just field names
+    var bootstrapArgs = new ConstantDesc[fieldNames.length];
+    for (int i = 0; i < fieldNames.length; i++) {
+      bootstrapArgs[i] = fieldNames[i];
+    }
+
+    clb.withMethodBody(funcName, funcType.functionTypeDesc(),
+        ClassFile.ACC_PUBLIC + ClassFile.ACC_FINAL,
+        cob -> {
+          // Slot 0 is `this` (the module instance); params start at slot 1
+          for (int i = 0; i < funcType.parameterTypes().size(); i++) {
+            var paramType = funcType.parameterTypes().get(i);
+            cob.loadLocal(TypeKind.from(paramType.classDesc()), cob.parameterSlot(i));
+          }
+
+          // invokedynamic to DeriveDispatch.bootstrap
+          var callSiteDesc = DynamicCallSiteDesc.of(
+              DeriveDispatch.MHD_BOOTSTRAP,
+              funcName,
+              funcType.functionTypeDesc()).withArgs(bootstrapArgs);
+          cob.invokedynamic(callSiteDesc);
+
+          // Return the result
+          cob.return_(TypeKind.from(funcType.returnType().classDesc()));
+        });
   }
 
   private void generateStaticInstance(ClassBuilder clb, ClassDesc fieldClassDesc, ClassDesc ownerClassDesc,

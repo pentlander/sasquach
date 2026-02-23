@@ -1406,9 +1406,9 @@ public class EndToEndTest extends BaseTest {
   // These test the ..Trait.derive[T]() pattern for auto-generating
   // trait implementations on modules. See plans/derives.md.
 
-  @Test @Disabled("Derive not implemented — needs comptime functions + derive runtime bootstrap")
+  @Test
   void derive_eq_struct() throws Exception {
-    var clazz = compile("""
+    var clazz = compileWithStd("""
         Main {
           use std/Eq,
 
@@ -1427,9 +1427,9 @@ public class EndToEndTest extends BaseTest {
     assertThat(result).isTrue();
   }
 
-  @Test @Disabled("Derive not implemented — needs comptime functions + derive runtime bootstrap")
+  @Test
   void derive_toString_struct() throws Exception {
-    var clazz = compile("""
+    var clazz = compileWithStd("""
         Main {
           use std/ToString,
 
@@ -1467,9 +1467,9 @@ public class EndToEndTest extends BaseTest {
     assertThat(result).isTrue();
   }
 
-  @Test @Disabled("Derive not implemented — needs comptime functions + derive runtime bootstrap")
+  @Test
   void derive_multiple_traits() throws Exception {
-    var clazz = compile("""
+    var clazz = compileWithStd("""
         Main {
           use std/Eq,
           use std/ToString,
@@ -1527,10 +1527,10 @@ public class EndToEndTest extends BaseTest {
     assertThat(ex.getMessage()).containsAnyOf("derive", "equals", "Array");
   }
 
-  @Test @Disabled("Derive not implemented — needs comptime functions + derive runtime bootstrap")
+  @Test
   void derive_error_conflictWithHandWritten() throws Exception {
     // Module has hand-written equals AND derives Eq — should be duplicate field error
-    var ex = assertThrows(CompilationException.class, () -> compile("""
+    var ex = assertThrows(CompilationException.class, () -> compileWithStd("""
         Main {
           use std/Eq,
 

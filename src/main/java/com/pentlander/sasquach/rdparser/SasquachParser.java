@@ -592,8 +592,12 @@ public class SasquachParser {
       // Foo { bar = bar }
       case BINARY -> {
         // Type arguments on function calls: expr[Types](args)
-        // Parse the type arg list, then stay in BINARY so ( is handled next as APPLY
+        // Reduce pending operators first so TYPE_ARG_LIST ends up as a sibling
+        // in EXPR_APPLY, not nested inside EXPR_MEMBER_ACCESS
         if (p.at(L_BRACK) && !p.startOfLine()) {
+          while (!opState.operatorsEmpty() && opState.peekOperator() != Operator.APPLY) {
+            reduceOperator(opState);
+          }
           typeArgList();
           // Stay in BINARY — next token should be ( for function call
         }
