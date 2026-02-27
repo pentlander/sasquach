@@ -692,9 +692,13 @@ public class SasquachParser {
         funcExpr();
         yield p.close(mark, TreeKind.EXPR_FUNC);
       }
-      // ParenExpr | TupleExpr
+      // UnitExpr | ParenExpr | TupleExpr
       case L_PAREN -> {
         p.advance();
+        if (p.eat(R_PAREN)) {
+          // () — unit value (zero-element tuple)
+          yield p.close(mark, TreeKind.EXPR_TUPLE);
+        }
         expr();
         if (p.eat(COMMA)) {
           commaSeparated(R_PAREN, this::atExprStart, this::expr);

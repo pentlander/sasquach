@@ -33,6 +33,8 @@ public final class DeriveDispatch {
   public static final DirectMethodHandleDesc MHD_BOOTSTRAP_SUM = methodHandleDesc(
       DeriveDispatch.class, "bootstrapSum", MTD_BOOTSTRAP);
 
+  private static final Lookup IMPL_LOOKUP = MethodHandles.lookup();
+
   public static CallSite bootstrap(Lookup caller, String name, MethodType type,
       Object[] args) throws Exception {
     int numFields = args.length / 2;
@@ -80,6 +82,23 @@ public final class DeriveDispatch {
             MethodType.methodType(int.class, MethodHandle[].class, MethodHandle[].class,
                 Object.class));
         yield MethodHandles.insertArguments(mh, 0, fieldGetters, traitFuncs);
+      }
+      case "serialize" -> {
+        // Extract the simple type name: "main/Main$Person" -> "Person"
+        var fullName = structClass.getName();
+        var structName = fullName.substring(fullName.lastIndexOf('$') + 1);
+
+        // Create call sites at link time: combined GET+CALL for structValue and field
+        var callStructValue = StructDispatch.resolveStructCall("structValue", 3); // (receiver, name, numFields, body)
+        var callField = StructDispatch.resolveStructCall("field", 2); // (receiver, fieldName, closure)
+
+        var mh = implLookup.findStatic(DeriveDispatch.class, "serializeStructImpl",
+            MethodType.methodType(Object.class, String.class, String[].class,
+                MethodHandle[].class, MethodHandle[].class,
+                MethodHandle.class, MethodHandle.class,
+                Object.class, Object.class));
+        yield MethodHandles.insertArguments(mh, 0, structName, fieldNames, fieldGetters, traitFuncs,
+            callStructValue, callField);
       }
       default -> throw new IllegalArgumentException("Unknown derive function: " + name);
     };
@@ -165,10 +184,19 @@ public final class DeriveDispatch {
     var moduleClass = Class.forName(moduleName.replace('/', '.'), true, loader);
     var instance = moduleClass.getField("INSTANCE").get(null);
 
-    // Find the trait function method on the module class by name
+    // Find the trait function method on the module class by name.
+    // Skip the generated equals(Object) override — match by expected param count.
+    int expectedParamCount = switch (funcName) {
+      case "equals" -> 2;
+      case "toString" -> 1;
+      case "hashCode" -> 1;
+      case "serialize" -> 2;
+      default -> -1;
+    };
     java.lang.reflect.Method method = null;
     for (var m : moduleClass.getDeclaredMethods()) {
-      if (m.getName().equals(funcName)) {
+      if (m.getName().equals(funcName)
+          && (expectedParamCount == -1 || m.getParameterCount() == expectedParamCount)) {
         method = m;
         break;
       }
@@ -184,6 +212,7 @@ public final class DeriveDispatch {
       case "equals" -> mh.asType(MethodType.methodType(boolean.class, Object.class, Object.class));
       case "toString" -> mh.asType(MethodType.methodType(String.class, Object.class));
       case "hashCode" -> mh.asType(MethodType.methodType(int.class, Object.class));
+      case "serialize" -> mh.asType(MethodType.methodType(Object.class, Object.class, Object.class));
       default -> throw new IllegalArgumentException("Unknown trait function: " + funcName);
     };
   }
@@ -290,5 +319,84 @@ public final class DeriveDispatch {
       result = result * 31 + (int) traits[i].invokeExact(getters[i].invoke(value));
     }
     return result;
+  }
+
+  // --- Serialize impl methods ---
+
+  /**
+   * Serialize a struct value by calling {@code serializer.structValue(name, numFields, body)}.
+   * <p>
+   * The body callback iterates each field, constructing a closure per field that calls the
+   * provider module's serialize function. The closure is passed to {@code ss.field(name, closure)}.
+   * <p>
+   * All call sites (combined GET+CALL for structValue and field) are created at link time
+   * in the bootstrap and passed in as pre-resolved handles.
+   */
+  public static Object serializeStructImpl(String structName, String[] fieldNames,
+      MethodHandle[] fieldGetters, MethodHandle[] traitSerialize,
+      MethodHandle callStructValue, MethodHandle callField,
+      Object value, Object serializer) throws Throwable {
+    // Build the body callback that receives a StructSerializer and serializes each field
+    var bodyMH = IMPL_LOOKUP.findStatic(DeriveDispatch.class, "serializeStructBody",
+        MethodType.methodType(Object.class, String[].class, MethodHandle[].class,
+            MethodHandle[].class, MethodHandle.class,
+            Object.class, Object.class, Object.class));
+    var boundBody = MethodHandles.insertArguments(bodyMH, 0, fieldNames, fieldGetters,
+        traitSerialize,
+        callField, value, serializer);
+    var bodyFunc = Func.anon(boundBody, new Object[0]);
+
+    return callStructValue.invoke(serializer, structName, fieldNames.length, bodyFunc);
+  }
+
+  public static MethodHandle serializeStructMh(String structName, String[] fieldNames,
+      MethodHandle[] fieldGetters, MethodHandle[] traitSerialize,
+      MethodHandle callStructValue, MethodHandle callField,
+      Object value, Object serializer) throws Throwable {
+    // Build the body callback that receives a StructSerializer and serializes each field
+    var bodyMH = IMPL_LOOKUP.findStatic(DeriveDispatch.class, "serializeStructBody",
+        MethodType.methodType(Object.class, String[].class, MethodHandle[].class,
+            MethodHandle[].class, MethodHandle.class,
+            Object.class, Object.class, Object.class));
+    var boundBody = MethodHandles.insertArguments(bodyMH, 0, fieldNames, fieldGetters,
+        traitSerialize,
+        callField, value, serializer);
+    var bodyFunc = Func.anon(boundBody, new Object[0]);
+
+    return MethodHandles.insertArguments(callStructValue, 0, serializer, structName,
+        fieldNames.length, bodyFunc);
+//    return callStructValue.invoke(serializer, structName, fieldNames.length, bodyFunc);
+  }
+
+  /**
+   * Body callback for struct serialization. Called with a StructSerializer, iterates fields
+   * and passes each as a closure to {@code ss.field(name, serializeClosure)}.
+   * <p>
+   * Uses pre-resolved combined GET+CALL handle for {@code field} dispatch.
+   */
+  public static Object serializeStructBody(String[] fieldNames, MethodHandle[] fieldGetters,
+      MethodHandle[] traitSerialize, MethodHandle callField,
+      Object value, Object serializer, Object ss) throws Throwable {
+    for (int i = 0; i < fieldNames.length; i++) {
+      // Build a closure that calls provider.serialize(fieldValue, serializer) when invoked
+      var fieldValue = fieldGetters[i].invoke(value);
+      var closureMH = IMPL_LOOKUP.findStatic(DeriveDispatch.class, "serializeFieldClosure",
+          MethodType.methodType(Object.class, MethodHandle.class, Object.class, Object.class));
+      var boundClosure = MethodHandles.insertArguments(closureMH, 0,
+          traitSerialize[i], fieldValue, serializer);
+      var closureFunc = Func.anon(boundClosure, new Object[0]);
+
+      callField.invoke(ss, fieldNames[i], closureFunc);
+    }
+    return null;
+  }
+
+  /**
+   * Closure that serializes a single field value using the provider module's serialize function.
+   * Called by the format adapter when it's ready to serialize this field's value.
+   */
+  public static Object serializeFieldClosure(MethodHandle traitSerialize,
+      Object fieldValue, Object serializer) throws Throwable {
+    return traitSerialize.invoke(fieldValue, serializer);
   }
 }

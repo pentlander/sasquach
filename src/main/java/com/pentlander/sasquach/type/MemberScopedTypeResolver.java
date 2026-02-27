@@ -448,6 +448,7 @@ public class MemberScopedTypeResolver {
             .typeDefs(List.of())
             .fields(typedFields)
             .functions(typedFunctions)
+            .derivedFunctions(List.of())
             .range(s.range())
             .build();
       }

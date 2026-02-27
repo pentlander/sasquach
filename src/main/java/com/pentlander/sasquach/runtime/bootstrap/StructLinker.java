@@ -41,16 +41,16 @@ final class StructLinker implements GuardingDynamicLinker, GuardingTypeConverter
       "namedFuncEquals",
       MethodType.methodType(boolean.class, Object.class, Object.class, Object.class, Object.class));
 
-  private static final MethodHandle MH_NAMED_FUNC = LOOKUP.findStatic(
+  private static final MethodHandle MH_TO_FUNC = LOOKUP.findStatic(
       Func.class,
-      "named",
+      "toFunc",
       MethodType.methodType(Func.class, Object.class));
 
   @Override
-  public GuardedInvocation convertToType(Class<?> sourceType, Class<?> targetType,
+  public @Nullable GuardedInvocation convertToType(Class<?> sourceType, Class<?> targetType,
       Supplier<Lookup> lookupSupplier) {
     if (sourceType.equals(Object.class) && targetType.equals(Func.class)) {
-      return new GuardedInvocation(MH_NAMED_FUNC);
+      return new GuardedInvocation(MH_TO_FUNC);
     }
     return null;
   }

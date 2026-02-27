@@ -28,3 +28,8 @@ Each change builds on the prior.
 * Implement tuple destructuring
 * Implement `else` in match
 * Implement void expression `()`
+
+## Co-recursive type expansion
+`StructTypeNode.type()` eagerly expands named type references, which causes a stack overflow on co-recursive types. This blocks the serde design: `Serializer.StructSerializer` needs to reference `Serialize.T[T]` in its `field` method signature (to accept a value + its serializer), but `Serialize.T[A]` references `Serializer.T[E]`, creating a cycle `Serializer ↔ Serialize`. The current workaround is a thunk-based `field: fn(name, serializeField: fn() -> Result)` which breaks the cycle but adds boilerplate for manual implementations.
+
+The fix is equi-recursive type handling (standard for structural type systems — OCaml, TypeScript): stop eagerly expanding at named type boundaries, produce a lazy `ResolvedNamedType` wrapper instead, and add a visited set during type unification to short-circuit on re-encountered type pairs. This would let `field` have the cleaner signature `fn[T](name: String, value: T, ser: Serialize.T[T]) -> Result.T[(), E]`.

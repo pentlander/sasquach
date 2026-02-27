@@ -32,18 +32,18 @@ public class Compiler {
     this.options = options;
   }
 
-  private record StdlibCache(Sources sources, List<CompilationUnit> compilationUnits) {}
+  private record StdlibCache(int sourceHash, Sources sources, List<CompilationUnit> compilationUnits) {}
 
   private StdlibCache getStdlib() throws CompilationException {
-    var cache = stdlibCache;
-    if (cache != null) return cache;
-
     Sources stdSources;
     try {
       stdSources = findFiles(Path.of("src/main/sasquach/sasquach"));
     } catch (IOException e) {
       throw new UncheckedIOException(e);
     }
+
+    var cache = stdlibCache;
+    if (cache != null && cache.sourceHash() == stdSources.contentHash()) return cache;
 
     var compUnits = new ArrayList<CompilationUnit>();
     for (Source source : stdSources.values()) {
@@ -58,7 +58,7 @@ public class Compiler {
       if (!compileErrors.isEmpty()) throw new CompilationException(source, compileErrors);
     }
 
-    cache = new StdlibCache(stdSources, List.copyOf(compUnits));
+    cache = new StdlibCache(stdSources.contentHash(), stdSources, List.copyOf(compUnits));
     stdlibCache = cache;
     return cache;
   }

@@ -251,7 +251,7 @@ class ClassGenerator {
   }
 
   public Map<String, byte[]> generateTuples() {
-    for (int i = 1; i < 10; i++) {
+    for (int i = 0; i < 10; i++) {
       var memberTypes = new LinkedHashMap<UnqualifiedName, Type>();
       for (int j = 0; j < i; j++) {
         memberTypes.put(new UnqualifiedName("_" + j), new UniversalType("A" + j));

@@ -303,12 +303,14 @@ public class AstBuilder {
       case TreeKind.EXPR_TUPLE -> {
         tr.expectToken(TokenType.L_PAREN);
         var exprs = new ArrayList<Expression>();
-        exprs.add(expectExpr(tr));
-        tr.expectToken(TokenType.COMMA);
-        while (tr.hasRemaining()) {
-          if (tr.nextIs(TokenType.R_PAREN)) break;
+        if (!tr.nextIs(TokenType.R_PAREN)) {
           exprs.add(expectExpr(tr));
-          tr.eatToken(TokenType.COMMA);
+          tr.expectToken(TokenType.COMMA);
+          while (tr.hasRemaining()) {
+            if (tr.nextIs(TokenType.R_PAREN)) break;
+            exprs.add(expectExpr(tr));
+            tr.eatToken(TokenType.COMMA);
+          }
         }
         yield tupleStruct(exprs, tr.range());
       }

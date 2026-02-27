@@ -1,4 +1,6 @@
 Int {
+  use std/Serializer,
+  use std/Result,
   use foreign java/lang/Integer,
   use foreign java/lang/Math,
 
@@ -11,6 +13,9 @@ Int {
   toString = fn(int: Int): String -> Integer#toString(int),
 
   abs = fn(int: Int): Int -> Math#abs(int),
+
+  serialize = fn[E](value: Int, serializer: Serializer.T[E]): Result.T[(), E] ->
+    serializer.int(value),
 }
 
 Char {
@@ -24,6 +29,8 @@ Char {
 }
 
 Boolean {
+  use std/Serializer,
+  use std/Result,
   use foreign java/lang/Boolean,
 
   equals = fn(a: Boolean, b: Boolean): Boolean -> a == b,
@@ -31,6 +38,9 @@ Boolean {
   hashCode = fn(val: Boolean): Int -> Boolean#hashCode(val),
 
   toString = fn(val: Boolean): String -> Boolean#toString(val),
+
+  serialize = fn[E](value: Boolean, serializer: Serializer.T[E]): Result.T[(), E] ->
+    serializer.bool(value),
 }
 
 String {
@@ -38,6 +48,8 @@ String {
   use std/Ref,
   use std/Iterator,
   use std/List,
+  use std/Serializer,
+  use std/Result,
 
   use foreign java/lang/CharSequence,
   use foreign java/lang/String,
@@ -71,6 +83,9 @@ String {
   split = fn(str: String, regex: String): List.T[String] -> {
     str |> String#split(regex) |> List.fromArray()
   },
+
+  serialize = fn[E](value: String, serializer: Serializer.T[E]): Result.T[(), E] ->
+    serializer.string(value),
 
 //  splitOnce = fn(str: String, regex: String): (String, String) -> {
 //    let parts = split(str, regex)
@@ -592,4 +607,32 @@ Map {
         T { hasher = hasher, map = newMap }
       }
   },
+}
+
+Serializer {
+  use std/Result,
+
+  type StructSerializer[E] = {
+    field: fn(name: String, serializeField: fn() -> Result.T[(), E]) -> Result.T[(), E],
+    ..
+  },
+
+  type T[E] = {
+    bool: fn(value: Boolean) -> Result.T[(), E],
+    int: fn(value: Int) -> Result.T[(), E],
+    string: fn(value: String) -> Result.T[(), E],
+    structValue: fn(name: String, numFields: Int,
+               body: fn(ss: StructSerializer[E]) -> Result.T[(), E]) -> Result.T[(), E],
+    ..
+  },
+}
+
+Serialize {
+  use std/Builtin,
+  use std/Result,
+  use std/Serializer,
+
+  type T[A] = { serialize: fn[E](value: A, serializer: Serializer.T[E]) -> Result.T[(), E], .. },
+
+  derive = fn[A](): { serialize: fn[E](value: A, serializer: Serializer.T[E]) -> Result.T[(), E] } -> Builtin.stub(),
 }

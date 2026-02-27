@@ -57,6 +57,22 @@ public class EndToEndTest extends BaseTest {
   }
 
   @Test
+  void unitValue() throws Exception {
+    var clazz = compile( """
+        Main {
+          identity = fn(x: ()): () -> x,
+          main = fn(): Boolean -> {
+            let unit = ()
+            let result = identity(unit)
+            true
+          },
+        }
+        """);
+    boolean result = invokeMain(clazz);
+    assertThat(result).isTrue();
+  }
+
+  @Test
   void tuple_generic() throws Exception {
     var clazz = compile( """
         Main {
@@ -1694,5 +1710,188 @@ public class EndToEndTest extends BaseTest {
         }
         """));
     assertThat(ex.getMessage()).containsAnyOf("duplicate", "Duplicate", "conflict", "already");
+  }
+
+  @Test
+  void derive_serialize_struct() throws Exception {
+    var clazz = compileWithStd("""
+        Main {
+          use std/Serialize,
+          use std/Serializer,
+          use std/Result,
+          use std/Ref,
+          use std/String,
+          use std/Int,
+          use std/Boolean,
+
+          type Person = { name: String, age: Int, isAlive: Boolean },
+          ..Serialize.derive[Person](),
+
+          ok = fn(): Result.T[(), String] -> Result.ok[(), String](()),
+
+          main = fn(): String -> {
+            let buf = Ref.new("")
+            let append = fn(s: String): Void -> Ref.map(buf, fn(b) -> String.concat(b, s))
+
+            let fieldIdx = Ref.new(0)
+            let ss = struct {
+              field = fn(name: String, serializeField: fn() -> Result.T[(), String]): Result.T[(), String] -> {
+                if Ref.get(fieldIdx) > 0 { append(", ") }
+                Ref.map(fieldIdx, fn(i) -> i + 1)
+                append(name)
+                append("=")
+                serializeField()
+              },
+            }
+
+            let ser = struct {
+              bool = fn(value: Boolean): Result.T[(), String] -> {
+                append(Boolean.toString(value))
+                ok()
+              },
+              int = fn(value: Int): Result.T[(), String] -> {
+                append(Int.toString(value))
+                ok()
+              },
+              string = fn(value: String): Result.T[(), String] -> {
+                append(value)
+                ok()
+              },
+              structValue = fn(name: String, numFields: Int,
+                           body: fn(ss: Serializer.StructSerializer[String]) -> Result.T[(), String])
+                         : Result.T[(), String] -> {
+                append(name)
+                append("{")
+                Ref.set(fieldIdx, 0)
+                body(ss)
+                append("}")
+                ok()
+              },
+            }
+
+            let p = Person { name = "Alice", age = 30, isAlive = true }
+            serialize(p, ser)
+            Ref.get(buf)
+          }
+        }
+        """);
+    String result = invokeMain(clazz);
+    assertThat(result).isEqualTo("Person{name=Alice, age=30, isAlive=true}");
+  }
+
+  @Test
+  void derive_serialize_nestedStruct() throws Exception {
+    var clazz = compileWithStd("""
+        Point {
+          use std/Serialize,
+          type T = { x: Int, y: Int },
+          ..Serialize.derive[T](),
+        }
+
+        Main {
+          use std/Serialize,
+          use std/Serializer,
+          use std/Result,
+          use std/Ref,
+          use std/String,
+          use std/Int,
+          use std/Boolean,
+          use main/Point,
+
+          type Line = { start: Point.T, end: Point.T },
+          ..Serialize.derive[Line](),
+
+          ok = fn(): Result.T[(), String] -> Result.ok[(), String](()),
+
+          main = fn(): String -> {
+            let buf = Ref.new("")
+            let append = fn(s: String): Void -> Ref.map(buf, fn(b) -> String.concat(b, s))
+
+            let fieldIdx = Ref.new(0)
+            let savedIdx = Ref.new(0)
+            let ss = struct {
+              field = fn(name: String, serializeField: fn() -> Result.T[(), String]): Result.T[(), String] -> {
+                if Ref.get(fieldIdx) > 0 { append(", ") }
+                Ref.map(fieldIdx, fn(i) -> i + 1)
+                append(name)
+                append("=")
+                serializeField()
+              },
+            }
+
+            let ser = struct {
+              bool = fn(value: Boolean): Result.T[(), String] -> {
+                append(Boolean.toString(value))
+                ok()
+              },
+              int = fn(value: Int): Result.T[(), String] -> {
+                append(Int.toString(value))
+                ok()
+              },
+              string = fn(value: String): Result.T[(), String] -> {
+                append(value)
+                ok()
+              },
+              structValue = fn(name: String, numFields: Int,
+                           body: fn(ss: Serializer.StructSerializer[String]) -> Result.T[(), String])
+                         : Result.T[(), String] -> {
+                append(name)
+                append("{")
+                Ref.set(savedIdx, Ref.get(fieldIdx))
+                Ref.set(fieldIdx, 0)
+                body(ss)
+                append("}")
+                Ref.set(fieldIdx, Ref.get(savedIdx))
+                ok()
+              },
+            }
+
+            let line = Line {
+              start = Point.T { x = 1, y = 2 },
+              end = Point.T { x = 3, y = 4 },
+            }
+            serialize(line, ser)
+            Ref.get(buf)
+          }
+        }
+        """);
+    String result = invokeMain(clazz);
+    assertThat(result).isEqualTo("Line{start=T{x=1, y=2}, end=T{x=3, y=4}}");
+  }
+
+//  @Disabled("Type inference doesn't widen concrete struct types to structural typealias in generic contexts")
+  @Test
+  void polymorphic_struct_dispatch_in_loop() throws Exception {
+    var clazz = compileWithStd("""
+        Main {
+          use std/String,
+          use std/List,
+          use std/Iterator,
+          use std/Ref,
+
+          typealias Named = { name: String, .. },
+
+          getName = fn(item: Named): String -> item.name,
+
+          main = fn(): String -> {
+            let a = struct { name = "Alice" }
+            let b = struct { name = "Bob", extra = 42 }
+            let c = struct { name = "Carol", x = 1, y = 2 }
+
+            let items: List.T[Named] = List.of(a) |> List.conj(b) |> List.conj(c)
+
+            let buf = Ref.new("")
+            items
+              |> List.iter()
+              |> Iterator.forEach(fn(item: Named) -> {
+                if String.length(Ref.get(buf)) > 0 { Ref.map(buf, fn(s) -> String.concat(s, ",")) }
+                Ref.map(buf, fn(s) -> String.concat(s, getName(item)))
+              })
+            Ref.get(buf)
+          }
+        }
+        """);
+    String result = invokeMain(clazz);
+    assertThat(result).isEqualTo("Alice,Bob,Carol");
   }
 }

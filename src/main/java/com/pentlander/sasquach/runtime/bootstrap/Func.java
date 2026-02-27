@@ -16,12 +16,20 @@ public sealed interface Func {
     return new NamedFunc(inner);
   }
 
+  /**
+   * Convert an Object to a Func. If the value is already a Func, return it as-is.
+   * Otherwise wrap in NamedFunc. Used by the type converter to avoid double-wrapping.
+   */
+  static Func toFunc(Object value) {
+    return value instanceof Func f ? f : new NamedFunc(value);
+  }
+
   static Func anon(MethodHandle methodHandle, Object[] captures) {
     return new AnonFunc(MethodHandles.insertArguments(methodHandle, 0, captures));
   }
 
   static boolean namedFuncEquals(Object funcA, Object targetA, Object funcB, Object targetB) {
-    return (funcA.equals(funcB) || funcA instanceof NamedFunc nfa && nfa.inner().equals(funcB)
-        || funcB instanceof NamedFunc nfb && nfb.inner().equals(funcA)) && targetA.equals(targetB);
+    return (funcA.equals(funcB) || funcA instanceof NamedFunc(var inner) && inner.equals(funcB)
+        || funcB instanceof NamedFunc(var inner) && inner.equals(funcA)) && targetA.equals(targetB);
   }
 }

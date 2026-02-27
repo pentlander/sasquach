@@ -37,4 +37,9 @@ public class Sources {
   public Collection<Source> values() {
     return pathToSource.values();
   }
+
+  /** Hash of all source content, for cache invalidation. */
+  public int contentHash() {
+    return pathToSource.hashCode();
+  }
 }
