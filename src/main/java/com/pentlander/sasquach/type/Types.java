@@ -4,11 +4,14 @@ import static java.util.stream.Collectors.toMap;
 
 import com.pentlander.sasquach.name.UnqualifiedTypeName;
 import java.lang.constant.ClassDesc;
+import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 
@@ -17,6 +20,25 @@ import org.jspecify.annotations.Nullable;
  */
 public final class Types {
   private Types() {}
+
+  private static final Set<String> OBJECT_METHOD_NAMES = Set.of("equals", "hashCode", "toString");
+
+  /**
+   * If {@code clazz} is a functional interface (SAM type), return its single abstract method.
+   * Excludes methods that override {@link Object} methods.
+   */
+  public static Optional<Method> findSamMethod(Class<?> clazz) {
+    if (!clazz.isInterface()) return Optional.empty();
+
+    Method sam = null;
+    for (var method : clazz.getMethods()) {
+      if (Modifier.isAbstract(method.getModifiers()) && !OBJECT_METHOD_NAMES.contains(method.getName())) {
+        if (sam != null) return Optional.empty(); // more than one abstract method
+        sam = method;
+      }
+    }
+    return Optional.ofNullable(sam);
+  }
 
   /**
    * Determines if {@code dest} is assignable from {@code source}.
@@ -77,6 +99,10 @@ public final class Types {
       return true;
     } else if (source instanceof BuiltinType bt) {
       return dest.typeClass().isAssignableFrom(bt.typeClass());
+    } else if (source instanceof FunctionType ft) {
+      return findSamMethod(dest.typeClass())
+          .map(sam -> sam.getParameterCount() == ft.parameterTypes().size())
+          .orElse(false);
     }
     return dest.typeClass().equals(Object.class);
   }

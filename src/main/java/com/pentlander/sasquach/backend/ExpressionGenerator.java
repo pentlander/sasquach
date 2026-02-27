@@ -14,6 +14,7 @@ import com.pentlander.sasquach.name.QualifiedModuleName;
 import com.pentlander.sasquach.name.UnqualifiedName;
 import com.pentlander.sasquach.runtime.bootstrap.Func;
 import com.pentlander.sasquach.runtime.bootstrap.FuncBootstrap;
+import com.pentlander.sasquach.runtime.bootstrap.SamBootstrap;
 import com.pentlander.sasquach.runtime.bootstrap.StructDispatch;
 import com.pentlander.sasquach.runtime.bootstrap.SwitchBootstraps;
 import com.pentlander.sasquach.tast.TFunctionParameter;
@@ -372,6 +373,13 @@ final class ExpressionGenerator {
           cob.aastore();
         }
         cob.invokedynamic(FuncBootstrap.bootstrapFuncInit(anonFuncName, funcTypeDesc));
+      }
+      case TSamConversion sam -> {
+        generate(sam.function());  // pushes Func onto stack
+        // invokedynamic: (Func) -> samInterface
+        cob.invokedynamic(SamBootstrap.bootstrapDesc(
+            sam.samMethodName(), sam.samInterface(),
+            sam.erasedSamMethodType(), sam.instantiatedSamMethodType()));
       }
       case TApplyOperator applyOperator -> generate(applyOperator.functionCall());
       case TMatch match -> {

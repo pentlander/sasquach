@@ -59,6 +59,8 @@ import com.pentlander.sasquach.type.ModuleScopedTypes.VarRefType.Module;
 import com.pentlander.sasquach.type.ModuleScopedTypes.VarRefType.Singleton;
 import com.pentlander.sasquach.type.TypeUnifier.UnificationException;
 import java.lang.constant.ClassDesc;
+import java.lang.constant.ConstantDescs;
+import java.lang.constant.MethodTypeDesc;
 import java.lang.reflect.AnnotatedType;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Executable;
@@ -662,6 +664,97 @@ public class MemberScopedTypeResolver {
     return typedExprs;
   }
 
+  /**
+   * Like {@link #checkFuncArgTypes} but detects SAM conversions: when an arg is a closure literal
+   * and the param type is a SAM interface, the closure is type-checked against the SAM method's
+   * function type and wrapped in a {@link TSamConversion} node.
+   */
+  private List<TypedExpression> checkForeignFuncArgTypes(UnqualifiedName name, List<Argument> args,
+      List<Type> paramTypes, Range range) {
+    if (args.size() != paramTypes.size()) {
+      var label = Character.isUpperCase(name.toString().charAt(0)) ? "Struct" : "Function";
+      addError(new TypeMismatchError("%s '%s' expects %s %s but found %s".formatted(label, name,
+          paramTypes.size(),
+          paramTypes.size() == 1 ? "arg" : "args",
+          args.size()), range));
+      return List.of();
+    }
+
+    var typedExprs = new ArrayList<TypedExpression>(args.size());
+    for (int i = 0; i < args.size(); i++) {
+      var arg = args.get(i);
+      var paramType = paramTypes.get(i);
+      var argExpr = arg.expression();
+
+      // SAM conversion: closure literal passed where a SAM interface is expected
+      if (argExpr instanceof Function && paramType instanceof ClassType ct) {
+        var samOpt = Types.findSamMethod(ct.typeClass());
+        if (samOpt.isPresent()) {
+          var sam = samOpt.get();
+          var samFuncType = samMethodToFunctionType(ct, sam);
+          var typedArg = check(argExpr, samFuncType);
+
+          // The instantiated method type must use boxed types (generics can't hold primitives)
+          var instantiatedReturnDesc = boxedClassDesc(samFuncType.returnType().classDesc());
+          var instantiatedParamDescs = samFuncType.parameterTypes().stream()
+              .map(t -> boxedClassDesc(t.classDesc()))
+              .toArray(ClassDesc[]::new);
+          var instantiatedMethodType = MethodTypeDesc.of(instantiatedReturnDesc, instantiatedParamDescs);
+          // Erased type comes from the raw Method (e.g., ()Object for Callable<V>.call())
+          var erasedReturnDesc = sam.getReturnType().describeConstable().orElseThrow();
+          var erasedParamDescs = Arrays.stream(sam.getParameterTypes())
+              .map(c -> c.describeConstable().orElseThrow())
+              .toArray(ClassDesc[]::new);
+          var erasedMethodType = MethodTypeDesc.of(erasedReturnDesc, erasedParamDescs);
+          typedExprs.add(new TSamConversion(
+              typedArg,
+              ct.typeClass(),
+              sam.getName(),
+              erasedMethodType,
+              instantiatedMethodType,
+              ct,
+              argExpr.range()));
+          continue;
+        }
+      }
+
+      typedExprs.add(check(argExpr, paramType));
+    }
+    return typedExprs;
+  }
+
+  /**
+   * Convert a SAM method's signature to a {@link FunctionType}, resolving generic type parameters
+   * through the concrete type arguments of the SAM interface's {@link ClassType}.
+   * <p>For example, {@code Supplier<String>} with SAM method {@code T get()} yields
+   * {@code FunctionType([], String)}.
+   */
+  private FunctionType samMethodToFunctionType(ClassType classType, java.lang.reflect.Method samMethod) {
+    // Build a mapping from interface type param names → concrete type args
+    // Reuse the TypeVariable instances already created by executableTypeParams (when the type args
+    // are TypeVariables), so that unification during check() flows back correctly.
+    var interfaceTypeParams = classType.typeClass().getTypeParameters();
+    var concreteTypeArgs = classType.typeArguments();
+    var typeVarMap = new HashMap<String, TypeVariable>();
+    for (int i = 0; i < interfaceTypeParams.length && i < concreteTypeArgs.size(); i++) {
+      var concreteArg = concreteTypeArgs.get(i);
+      TypeVariable tv;
+      if (concreteArg instanceof TypeVariable existingTv) {
+        tv = existingTv;
+      } else {
+        tv = new TypeVariable(interfaceTypeParams[i].getName(), (Node) null);
+        typeUnifier.unify(tv, concreteArg);
+      }
+      typeVarMap.put(interfaceTypeParams[i].getName(), tv);
+    }
+
+    var params = Arrays.stream(samMethod.getGenericParameterTypes())
+        .map(t -> new FunctionType.Param(javaTypeToType(t, typeVarMap)))
+        .toList();
+    var returnType = javaTypeToType(samMethod.getGenericReturnType(), typeVarMap);
+    return new FunctionType(params, List.of(), returnType);
+  }
+
   private TypedExpression resolveMemberFunctionCall(
       TypedExpression structExpr, FunctionCall structFuncCall
   ) {
@@ -870,13 +963,39 @@ public class MemberScopedTypeResolver {
         .toList();
   }
 
+  /**
+   * Compute an arg type for foreign function overload selection. For closure literals, returns
+   * a lightweight {@link FunctionType} based on arity using ephemeral type variables — avoids
+   * full inference which would create tracked type variables for unannotated params that get
+   * re-created during the real {@code check()} pass.
+   */
+  private Type inferForeignArgType(Expression expr) {
+    if (expr instanceof Function func) {
+      var params = func.parameters().stream().map(param -> {
+        var paramType = param.typeNode() != null
+            ? namedTypeResolver.resolveNames(param.typeNode(), Map.of())
+            : typeVarFactory.createEphemeral(param.name().toString());
+        return new FunctionType.Param(paramType);
+      }).toList();
+      var returnTypeNode = func.functionSignature().returnTypeNode();
+      var returnType = returnTypeNode != null
+          ? namedTypeResolver.resolveNames(returnTypeNode, Map.of())
+          : typeVarFactory.createEphemeral("return");
+      return new FunctionType(params, List.of(), returnType);
+    }
+    return infer(expr).type();
+  }
+
   private TypedExpression resolveForeignFunctionCall(ForeignFunctionCall funcCall) {
     var funcCandidates = nameResolutionResult.getForeignFunction(funcCall);
+    // Compute arg types for overload selection. For closure literals, use a lightweight
+    // FunctionType based on arity without full inference — full type-checking happens later
+    // in checkForeignFuncArgTypes via check(). This avoids creating tracked TypeVariables
+    // for unannotated closure params that would be flagged as unresolved.
     var argTypes = funcCall.arguments()
         .stream()
         .map(Argument::expression)
-        .map(this::infer)
-        .map(TypedExpression::type)
+        .map(this::inferForeignArgType)
         .collect(toList());
     var classType = new ClassType(funcCandidates.ownerClass());
 
@@ -892,7 +1011,7 @@ public class MemberScopedTypeResolver {
         // (I think? Maybe it'll just work)
         var returnType = javaTypeToType(executable.getAnnotatedReturnType().getType(), typeParams);
         var checkParamTypes = isVarArgs ? argTypes : paramTypes;
-        var typedExprs = checkFuncArgTypes(funcCall.name(),
+        var typedExprs = checkForeignFuncArgTypes(funcCall.name(),
             funcCall.arguments(),
             checkParamTypes,
             funcCall.range());
@@ -935,6 +1054,28 @@ public class MemberScopedTypeResolver {
   private TypedExpression addError(Expression expr, RangedError error) {
     addError(error);
     return new TypedExprWrapper(expr, new UnknownType());
+  }
+
+  /**
+   * Return the boxed {@link ClassDesc} for a primitive, or the input unchanged for reference types.
+   * Needed because the instantiated method type in {@link java.lang.invoke.LambdaMetafactory}
+   * must use boxed types (generics erase to Object, not primitives).
+   */
+  private static ClassDesc boxedClassDesc(ClassDesc desc) {
+    var d = desc.descriptorString();
+
+    return switch (d) {
+      case "I" -> ConstantDescs.CD_Integer;
+      case "J" -> ConstantDescs.CD_Long;
+      case "D" -> ConstantDescs.CD_Double;
+      case "F" -> ConstantDescs.CD_Float;
+      case "Z" -> ConstantDescs.CD_Boolean;
+      case "B" -> ConstantDescs.CD_Byte;
+      case "S" -> ConstantDescs.CD_Short;
+      case "C" -> ConstantDescs.CD_Character;
+      // Don't box void — LambdaMetafactory expects void → void
+      default -> desc;
+    };
   }
 
   private void memoizeExpr(Expression expr, TypedExpression typedExpr) {
