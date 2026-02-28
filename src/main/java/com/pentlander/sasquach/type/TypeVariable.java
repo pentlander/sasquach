@@ -15,19 +15,25 @@ import org.jspecify.annotations.Nullable;
  */
 public final class TypeVariable implements Type, TypeNester {
   private final String name;
-  private Node context;
   private InnerType inner = new InnerType();
+
+  private final Range range;
 
   /**
    * @param name captureName of the type variable.
    */
   TypeVariable(String name, Node context) {
     this.name = name;
-    this.context = context;
+    this.range = context.range();
+  }
+
+  TypeVariable(String name, Range range) {
+    this.name = name;
+    this.range = range;
   }
 
   public Range range() {
-    return context.range();
+    return range;
   }
 
   public Optional<Type> resolvedType() {
@@ -40,7 +46,6 @@ public final class TypeVariable implements Type, TypeNester {
 
   void linkTo(TypeVariable other) {
     this.inner = other.inner;
-    this.context = other.context;
   }
 
   @Override

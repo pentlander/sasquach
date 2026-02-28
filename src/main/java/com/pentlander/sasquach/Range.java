@@ -4,6 +4,9 @@ package com.pentlander.sasquach;
  * Range of text in source code.
  */
 public sealed interface Range {
+  /** Sentinel range for compiler-generated nodes with no source location. */
+  Range NONE = new Single(new SourcePath("<none>"), new Position(0, 0), 0);
+
   SourcePath sourcePath();
 
   /**

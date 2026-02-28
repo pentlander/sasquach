@@ -2,10 +2,13 @@ package com.pentlander.sasquach.type;
 
 import static com.pentlander.sasquach.Preconditions.checkNotInstanceOf;
 
+import com.pentlander.sasquach.Range;
 import com.pentlander.sasquach.name.UnqualifiedName;
 import com.pentlander.sasquach.type.StructType.RowModifier.NamedRow;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 
@@ -162,17 +165,28 @@ public class TypeUnifier {
       }
       case TypeVariable typeVar -> unifyTypeVariable(typeVar, sourceType);
       case FunctionType destFuncType when sourceType instanceof FunctionType sourceFuncType -> {
-        var paramCount = destFuncType.parameterTypes().size();
-        if (paramCount != sourceFuncType.parameterTypes().size()) {
+        // If either side has rank-2 type parameters (fn[R](...)),
+        // freshen them into fresh TypeVariables before unifying.
+        var effectiveDest = destFuncType;
+        var effectiveSource = sourceFuncType;
+        if (!destFuncType.typeParameters().isEmpty()) {
+          effectiveDest = freshenFunctionType(destFuncType);
+        }
+        if (!sourceFuncType.typeParameters().isEmpty()) {
+          effectiveSource = freshenFunctionType(sourceFuncType);
+        }
+
+        var paramCount = effectiveDest.parameterTypes().size();
+        if (paramCount != effectiveSource.parameterTypes().size()) {
           throw new UnificationException(destType, sourceType);
         }
 
         for (int i = 0; i < paramCount; i++) {
-          var destParamType = destFuncType.parameterTypes().get(i);
-          var sourceParamType = sourceFuncType.parameterTypes().get(i);
+          var destParamType = effectiveDest.parameterTypes().get(i);
+          var sourceParamType = effectiveSource.parameterTypes().get(i);
           unify(destParamType, sourceParamType);
         }
-        unify(destFuncType.returnType(), sourceFuncType.returnType());
+        unify(effectiveDest.returnType(), effectiveSource.returnType());
       }
       case StructType destStructType when sourceType instanceof StructType sourceStructType -> {
         var sourceFieldTypes = new LinkedHashMap<>(sourceStructType.memberTypes());
@@ -263,6 +277,67 @@ public class TypeUnifier {
         }
       }
     }
+  }
+
+  /**
+   * Freshen a function type's rank-2 type parameters. Replaces each {@link UniversalType}
+   * corresponding to a type parameter with a fresh {@link TypeVariable}, so that unification
+   * can instantiate them to concrete types.
+   */
+  private static FunctionType freshenFunctionType(FunctionType funcType) {
+    var substitution = new HashMap<String, TypeVariable>();
+    for (var tp : funcType.typeParameters()) {
+      substitution.put(tp.name().toString(), new TypeVariable(tp.name().toString(), Range.NONE));
+    }
+    var newParams = funcType.parameters().stream()
+        .map(p -> p.mapType(t -> substitute(t, substitution)))
+        .toList();
+    var newReturn = substitute(funcType.returnType(), substitution);
+    // Clear type parameters — they've been replaced by TypeVariables
+    return new FunctionType(newParams, List.of(), newReturn);
+  }
+
+  /**
+   * Recursively substitute {@link UniversalType} references with the corresponding types
+   * from the substitution map.
+   */
+  private static Type substitute(Type type, Map<String, TypeVariable> substitution) {
+    return switch (type) {
+      case UniversalType ut -> {
+        var replacement = substitution.get(ut.name());
+        yield replacement != null ? replacement : ut;
+      }
+      case FunctionType ft -> new FunctionType(
+          ft.parameters().stream().map(p -> p.mapType(t -> substitute(t, substitution))).toList(),
+          ft.typeParameters(),
+          substitute(ft.returnType(), substitution));
+      case StructType st -> {
+        var newFields = new LinkedHashMap<UnqualifiedName, Type>();
+        st.memberTypes().forEach((name, fieldType) ->
+            newFields.put(name, substitute(fieldType, substitution)));
+        yield new StructType(st.name(), st.typeParameters(), newFields, st.rowModifiers());
+      }
+      case ResolvedModuleNamedType rmt -> new ResolvedModuleNamedType(
+          rmt.name(),
+          rmt.typeArgs().stream().map(t -> substitute(t, substitution)).toList(),
+          substitute(rmt.type(), substitution));
+      case ResolvedLocalNamedType rlt -> new ResolvedLocalNamedType(
+          rlt.name(),
+          rlt.typeArgs().stream().map(t -> substitute(t, substitution)).toList(),
+          substitute(rlt.type(), substitution));
+      case ClassType ct -> new ClassType(
+          ct.typeClass(),
+          ct.typeArguments().stream().map(t -> substitute(t, substitution)).toList());
+      case SumType st -> new SumType(
+          st.qualifiedTypeName(),
+          st.typeParameters(),
+          st.types().stream()
+              .map(vt -> (VariantType) substitute(vt, substitution))
+              .toList());
+      case ArrayType at -> new ArrayType(substitute(at.elementType(), substitution));
+      case TypeVariable tv -> tv; // Already a variable, don't substitute
+      default -> type; // BuiltinType, etc.
+    };
   }
 
   static class UnificationException extends RuntimeException {

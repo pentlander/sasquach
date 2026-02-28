@@ -656,6 +656,8 @@ Deserializer {
     bool: fn() -> Result.T[Boolean, E],
     int: fn() -> Result.T[Int, E],
     string: fn() -> Result.T[String, E],
+    structValue: fn[R](name: String, numFields: Int,
+                   body: fn() -> Result.T[R, E]) -> Result.T[R, E],
     ..
   },
 }
