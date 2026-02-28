@@ -2,7 +2,6 @@ package com.pentlander.sasquach.type;
 
 import static com.pentlander.sasquach.Preconditions.checkNotInstanceOf;
 
-import com.pentlander.sasquach.Range;
 import com.pentlander.sasquach.name.UnqualifiedName;
 import com.pentlander.sasquach.type.StructType.RowModifier.NamedRow;
 import java.util.HashMap;
@@ -16,6 +15,12 @@ import org.jspecify.annotations.Nullable;
  * Resolves type parameters by unifying type variables with concrete types.
  */
 public class TypeUnifier {
+  private final TypeVariableFactory typeVarFactory;
+
+  public TypeUnifier(TypeVariableFactory typeVarFactory) {
+    this.typeVarFactory = typeVarFactory;
+  }
+
   /**
    * Resolves the type by replacing any type variables in a parameterized type with a concrete one.
    */
@@ -165,14 +170,15 @@ public class TypeUnifier {
       }
       case TypeVariable typeVar -> unifyTypeVariable(typeVar, sourceType);
       case FunctionType destFuncType when sourceType instanceof FunctionType sourceFuncType -> {
-        // If either side has rank-2 type parameters (fn[R](...)),
-        // freshen them into fresh TypeVariables before unifying.
+        // If either side has rank-2 type parameters (fn[R](...)) that still contain
+        // UniversalType references, freshen them into fresh TypeVariables before unifying.
+        // Skip if convertUniversals already replaced them with TypeVariables.
         var effectiveDest = destFuncType;
         var effectiveSource = sourceFuncType;
-        if (!destFuncType.typeParameters().isEmpty()) {
+        if (needsFreshening(destFuncType)) {
           effectiveDest = freshenFunctionType(destFuncType);
         }
-        if (!sourceFuncType.typeParameters().isEmpty()) {
+        if (needsFreshening(sourceFuncType)) {
           effectiveSource = freshenFunctionType(sourceFuncType);
         }
 
@@ -280,14 +286,45 @@ public class TypeUnifier {
   }
 
   /**
+   * Check if a function type has rank-2 type parameters that still need freshening.
+   * Returns true if the function's type parameters have corresponding {@link UniversalType}
+   * references in the body. If {@code convertUniversals} already replaced them with
+   * {@link TypeVariable}s, this returns false.
+   */
+  private static boolean needsFreshening(FunctionType funcType) {
+    if (funcType.typeParameters().isEmpty()) return false;
+    var typeParamNames = funcType.typeParameters().stream()
+        .map(tp -> tp.name().toString())
+        .collect(java.util.stream.Collectors.toSet());
+    return containsUniversal(funcType.returnType(), typeParamNames)
+        || funcType.parameterTypes().stream().anyMatch(t -> containsUniversal(t, typeParamNames));
+  }
+
+  private static boolean containsUniversal(Type type, java.util.Set<String> names) {
+    return switch (type) {
+      case UniversalType ut -> names.contains(ut.name());
+      case FunctionType ft -> ft.parameterTypes().stream().anyMatch(t -> containsUniversal(t, names))
+          || containsUniversal(ft.returnType(), names);
+      case StructType st -> st.memberTypes().values().stream().anyMatch(t -> containsUniversal(t, names));
+      case ResolvedModuleNamedType rmt -> rmt.typeArgs().stream().anyMatch(t -> containsUniversal(t, names))
+          || containsUniversal(rmt.type(), names);
+      case ResolvedLocalNamedType rlt -> rlt.typeArgs().stream().anyMatch(t -> containsUniversal(t, names))
+          || containsUniversal(rlt.type(), names);
+      case ClassType ct -> ct.typeArguments().stream().anyMatch(t -> containsUniversal(t, names));
+      case ArrayType at -> containsUniversal(at.elementType(), names);
+      default -> false;
+    };
+  }
+
+  /**
    * Freshen a function type's rank-2 type parameters. Replaces each {@link UniversalType}
    * corresponding to a type parameter with a fresh {@link TypeVariable}, so that unification
    * can instantiate them to concrete types.
    */
-  private static FunctionType freshenFunctionType(FunctionType funcType) {
+  private FunctionType freshenFunctionType(FunctionType funcType) {
     var substitution = new HashMap<String, TypeVariable>();
     for (var tp : funcType.typeParameters()) {
-      substitution.put(tp.name().toString(), new TypeVariable(tp.name().toString(), Range.NONE));
+      substitution.put(tp.name().toString(), typeVarFactory.createEphemeral(tp.name().toString()));
     }
     var newParams = funcType.parameters().stream()
         .map(p -> p.mapType(t -> substitute(t, substitution)))

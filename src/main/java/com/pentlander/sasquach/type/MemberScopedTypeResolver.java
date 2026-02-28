@@ -80,10 +80,9 @@ public class MemberScopedTypeResolver {
   private static final UnqualifiedName NAME_RECUR = new UnqualifiedName("recur");
   private final Map<Id, TLocalVariable> localVariables = new HashMap<>();
   private final Map<Expression, TypedExpression> typedExprs = new HashMap<>();
-  private final TypeUnifier typeUnifier = new TypeUnifier();
+  private final TypeVariableFactory typeVarFactory = new TypeVariableFactory();
+  private final TypeUnifier typeUnifier = new TypeUnifier(typeVarFactory);
   private final Builder errors = RangedErrorList.builder();
-
-  private final List<TypeVariable> typeVars = new ArrayList<>();
   private final NameResolutionResult nameResolutionResult;
   private final NamedTypeResolver namedTypeResolver;
   private final ModuleScopedTypes moduleScopedTypes;
@@ -132,7 +131,7 @@ public class MemberScopedTypeResolver {
   }
 
   private void checkUnresolvedTypeVars() {
-    for (var typeVar : typeVars) {
+    for (var typeVar : typeVarFactory.typeVars()) {
       if (typeVar.resolvedType().isEmpty()) {
         addError(new BasicError(
             "Unable to infer type variable '%s'".formatted(typeVar.typeNameStr()),
@@ -176,9 +175,7 @@ public class MemberScopedTypeResolver {
   }
 
   private TypeVariable typeVariable(String name, Node context) {
-    var typeVar = new TypeVariable(name, context);
-    typeVars.add(typeVar);
-    return typeVar;
+    return typeVarFactory.create(name, context);
   }
 
   private static Type builtinOrClassType(Class<?> clazz, List<Type> typeArgs) {
@@ -889,7 +886,7 @@ public class MemberScopedTypeResolver {
       var paramTypes = executableParamTypes(executable, typeParams);
       var isVarArgs = executable.isVarArgs();
       if (argsMatchParamTypes(paramTypes, argTypes, isVarArgs)) {
-        typeVars.addAll(typeParams.values());
+        typeVarFactory.trackAll(typeParams.values());
         // Need to alter the parameter types to omit or repeat the vararg parm type. Then in code
         // generations the extra args need to be collected into an array before passing to the func
         // (I think? Maybe it'll just work)
