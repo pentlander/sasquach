@@ -1,5 +1,6 @@
 Int {
   use std/Serializer,
+  use std/Deserializer,
   use std/Result,
   use foreign java/lang/Integer,
   use foreign java/lang/Math,
@@ -16,6 +17,9 @@ Int {
 
   serialize = fn[E](value: Int, serializer: Serializer.T[E]): Result.T[(), E] ->
     serializer.int(value),
+
+  deserialize = fn[E](deserializer: Deserializer.T[E]): Result.T[Int, E] ->
+    deserializer.int(),
 }
 
 Char {
@@ -30,6 +34,7 @@ Char {
 
 Boolean {
   use std/Serializer,
+  use std/Deserializer,
   use std/Result,
   use foreign java/lang/Boolean,
 
@@ -41,6 +46,9 @@ Boolean {
 
   serialize = fn[E](value: Boolean, serializer: Serializer.T[E]): Result.T[(), E] ->
     serializer.bool(value),
+
+  deserialize = fn[E](deserializer: Deserializer.T[E]): Result.T[Boolean, E] ->
+    deserializer.bool(),
 }
 
 String {
@@ -49,6 +57,7 @@ String {
   use std/Iterator,
   use std/List,
   use std/Serializer,
+  use std/Deserializer,
   use std/Result,
 
   use foreign java/lang/CharSequence,
@@ -86,6 +95,9 @@ String {
 
   serialize = fn[E](value: String, serializer: Serializer.T[E]): Result.T[(), E] ->
     serializer.string(value),
+
+  deserialize = fn[E](deserializer: Deserializer.T[E]): Result.T[String, E] ->
+    deserializer.string(),
 
 //  splitOnce = fn(str: String, regex: String): (String, String) -> {
 //    let parts = split(str, regex)
@@ -635,4 +647,25 @@ Serialize {
   type T[A] = { serialize: fn[E](value: A, serializer: Serializer.T[E]) -> Result.T[(), E], .. },
 
   derive = fn[A](): { serialize: fn[E](value: A, serializer: Serializer.T[E]) -> Result.T[(), E] } -> Builtin.stub(),
+}
+
+Deserializer {
+  use std/Result,
+
+  type T[E] = {
+    bool: fn() -> Result.T[Boolean, E],
+    int: fn() -> Result.T[Int, E],
+    string: fn() -> Result.T[String, E],
+    ..
+  },
+}
+
+Deserialize {
+  use std/Builtin,
+  use std/Result,
+  use std/Deserializer,
+
+  type T[A] = { deserialize: fn[E](deserializer: Deserializer.T[E]) -> Result.T[A, E], .. },
+
+  derive = fn[A](): { deserialize: fn[E](deserializer: Deserializer.T[E]) -> Result.T[A, E] } -> Builtin.stub(),
 }

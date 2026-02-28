@@ -1859,6 +1859,130 @@ public class EndToEndTest extends BaseTest {
     assertThat(result).isEqualTo("Line{start=T{x=1, y=2}, end=T{x=3, y=4}}");
   }
 
+  @Test
+  void derive_deserialize_struct() throws Exception {
+    var clazz = compileWithStd("""
+        Main {
+          use std/Deserialize,
+          use std/Deserializer,
+          use std/Result,
+          use std/String,
+          use std/Int,
+
+          type Person = { name: String, age: Int },
+          ..Deserialize.derive[Person](),
+
+          main = fn(): String -> {
+            let deser = struct {
+              bool = fn(): Result.T[Boolean, String] -> Result.err[Boolean, String]("not impl"),
+              int = fn(): Result.T[Int, String] -> Result.ok[Int, String](30),
+              string = fn(): Result.T[String, String] -> Result.ok[String, String]("Alice"),
+              structValue = fn(name: String, numFields: Int,
+                           body: fn() -> Result.T[Person, String])
+                         : Result.T[Person, String] -> {
+                body()
+              },
+            }
+
+            let result = deserialize(deser)
+            Result.getOrElse(Result.map(result, fn(person: Person) ->
+              String.concat(String.concat(person.name, " "), Int.toString(person.age))
+            ), fn() -> "Error")
+          }
+        }
+        """);
+    String result = invokeMain(clazz);
+    assertThat(result).isEqualTo("Alice 30");
+  }
+
+  @Test
+  void derive_deserialize_nestedStruct() throws Exception {
+    var clazz = compileWithStd("""
+        Point {
+          use std/Deserialize,
+          use std/Int,
+          type T = { x: Int, y: Int },
+          ..Deserialize.derive[T](),
+        }
+
+        Main {
+          use std/Deserialize,
+          use std/Deserializer,
+          use std/Result,
+          use std/String,
+          use std/Int,
+          use main/Point,
+
+          type Line = { start: Point.T, end: Point.T },
+          ..Deserialize.derive[Line](),
+
+          main = fn(): String -> {
+            let deser = struct {
+              bool = fn(): Result.T[Boolean, String] -> Result.err[Boolean, String]("not impl"),
+              int = fn(): Result.T[Int, String] -> Result.ok[Int, String](1),
+              string = fn(): Result.T[String, String] -> Result.ok[String, String]("x"),
+              structValue = fn(name: String, numFields: Int,
+                           body: fn() -> Result.T[Line, String])
+                         : Result.T[Line, String] -> {
+                body()
+              },
+            }
+
+            let result = deserialize(deser)
+            Result.getOrElse(Result.map(result, fn(line: Line) ->
+              String.concat(
+                String.concat(
+                  String.concat("start=(", Int.toString(line.start.x)),
+                  String.concat(",", Int.toString(line.start.y))
+                ),
+                String.concat(
+                  String.concat(") end=(", Int.toString(line.end.x)),
+                  String.concat(",", String.concat(Int.toString(line.end.y), ")"))
+                )
+              )
+            ), fn() -> "Error")
+          }
+        }
+        """);
+    String result = invokeMain(clazz);
+    assertThat(result).isEqualTo("start=(1,1) end=(1,1)");
+  }
+
+  @Test
+  void derive_deserialize_errorPropagation() throws Exception {
+    var clazz = compileWithStd("""
+        Main {
+          use std/Deserialize,
+          use std/Deserializer,
+          use std/Result,
+          use std/String,
+          use std/Int,
+
+          type Person = { name: String, age: Int },
+          ..Deserialize.derive[Person](),
+
+          main = fn(): String -> {
+            let deser = struct {
+              bool = fn(): Result.T[Boolean, String] -> Result.err[Boolean, String]("not impl"),
+              int = fn(): Result.T[Int, String] -> Result.err[Int, String]("bad int"),
+              string = fn(): Result.T[String, String] -> Result.ok[String, String]("Alice"),
+              structValue = fn(name: String, numFields: Int,
+                           body: fn() -> Result.T[Person, String])
+                         : Result.T[Person, String] -> {
+                body()
+              },
+            }
+
+            let result = deserialize(deser)
+            if Result.isOk(result) { "unexpected ok" }
+            else { "got error" }
+          }
+        }
+        """);
+    String result = invokeMain(clazz);
+    assertThat(result).isEqualTo("got error");
+  }
+
 //  @Disabled("Type inference doesn't widen concrete struct types to structural typealias in generic contexts")
   @Test
   void polymorphic_struct_dispatch_in_loop() throws Exception {

@@ -37,16 +37,17 @@ public final class DeriveDispatch {
 
   public static CallSite bootstrap(Lookup caller, String name, MethodType type,
       Object[] args) throws Exception {
-    int numFields = args.length / 2;
+    // Args layout: [targetClassDesc, fieldName0, ..., provider0, ...]
+    var structClass = (Class<?>) args[0];
+    int numFields = (args.length - 1) / 2;
     var fieldNames = new String[numFields];
     var providerModules = new String[numFields];
     for (int i = 0; i < numFields; i++) {
-      fieldNames[i] = (String) args[i];
-      providerModules[i] = (String) args[numFields + i];
+      fieldNames[i] = (String) args[1 + i];
+      providerModules[i] = (String) args[1 + numFields + i];
     }
 
     var loader = caller.lookupClass().getClassLoader();
-    var structClass = type.parameterType(0);
 
     // Resolve field getter handles at link time
     var fieldGetters = new MethodHandle[numFields];
@@ -84,13 +85,9 @@ public final class DeriveDispatch {
         yield MethodHandles.insertArguments(mh, 0, fieldGetters, traitFuncs);
       }
       case "serialize" -> {
-        // Extract the simple type name: "main/Main$Person" -> "Person"
-        var fullName = structClass.getName();
-        var structName = fullName.substring(fullName.lastIndexOf('$') + 1);
-
-        // Create call sites at link time: combined GET+CALL for structValue and field
-        var callStructValue = StructDispatch.resolveStructCall("structValue", 3); // (receiver, name, numFields, body)
-        var callField = StructDispatch.resolveStructCall("field", 2); // (receiver, fieldName, closure)
+        var structName = simpleStructName(structClass);
+        var callStructValue = StructDispatch.resolveStructCall("structValue", 3);
+        var callField = StructDispatch.resolveStructCall("field", 2);
 
         var mh = implLookup.findStatic(DeriveDispatch.class, "serializeStructImpl",
             MethodType.methodType(Object.class, String.class, String[].class,
@@ -100,10 +97,39 @@ public final class DeriveDispatch {
         yield MethodHandles.insertArguments(mh, 0, structName, fieldNames, fieldGetters, traitFuncs,
             callStructValue, callField);
       }
+      case "deserialize" -> {
+        var structName = simpleStructName(structClass);
+        // callStructValue: (receiver, name, numFields, body) -> Result
+        var callStructValue = StructDispatch.resolveStructCall("structValue", 3);
+
+        // Resolve the struct constructor: new Person(name, age, ...)
+        var constructor = structClass.getConstructors()[0];
+        var ctorHandle = caller.unreflectConstructor(constructor);
+
+        // Resolve Result.Ok class and constructor for wrapping/unwrapping
+        var okClass = Class.forName("std.Result$Ok", true, loader);
+        var okCtorJava = okClass.getConstructors()[0];
+        var okCtor = caller.unreflectConstructor(okCtorJava)
+            .asType(MethodType.methodType(Object.class, Object.class));
+
+        var mh = implLookup.findStatic(DeriveDispatch.class, "deserializeStructImpl",
+            MethodType.methodType(Object.class, String.class, String[].class,
+                MethodHandle[].class, MethodHandle.class, MethodHandle.class,
+                MethodHandle.class, Class.class,
+                Object.class));
+        yield MethodHandles.insertArguments(mh, 0, structName, fieldNames, traitFuncs,
+            ctorHandle, callStructValue, okCtor, okClass);
+      }
       default -> throw new IllegalArgumentException("Unknown derive function: " + name);
     };
 
     return new ConstantCallSite(bound.asType(type));
+  }
+
+  /** Extract simple type name: "main.Main$Person" -> "Person" */
+  private static String simpleStructName(Class<?> structClass) {
+    var fullName = structClass.getName();
+    return fullName.substring(fullName.lastIndexOf('$') + 1);
   }
 
   /**
@@ -191,6 +217,7 @@ public final class DeriveDispatch {
       case "toString" -> 1;
       case "hashCode" -> 1;
       case "serialize" -> 2;
+      case "deserialize" -> 1;
       default -> -1;
     };
     java.lang.reflect.Method method = null;
@@ -213,6 +240,7 @@ public final class DeriveDispatch {
       case "toString" -> mh.asType(MethodType.methodType(String.class, Object.class));
       case "hashCode" -> mh.asType(MethodType.methodType(int.class, Object.class));
       case "serialize" -> mh.asType(MethodType.methodType(Object.class, Object.class, Object.class));
+      case "deserialize" -> mh.asType(MethodType.methodType(Object.class, Object.class));
       default -> throw new IllegalArgumentException("Unknown trait function: " + funcName);
     };
   }
@@ -398,5 +426,54 @@ public final class DeriveDispatch {
   public static Object serializeFieldClosure(MethodHandle traitSerialize,
       Object fieldValue, Object serializer) throws Throwable {
     return traitSerialize.invoke(fieldValue, serializer);
+  }
+
+  // ── Deserialize struct ──
+
+  /**
+   * Top-level deserialize implementation for structs. Calls
+   * {@code deserializer.structValue(name, numFields, body)} where body is a closure
+   * that deserializes each field and constructs the struct.
+   */
+  public static Object deserializeStructImpl(String structName, String[] fieldNames,
+      MethodHandle[] traitDeserialize, MethodHandle ctorHandle, MethodHandle callStructValue,
+      MethodHandle okCtor, Class<?> okClass,
+      Object deserializer) throws Throwable {
+    var bodyMH = IMPL_LOOKUP.findStatic(DeriveDispatch.class, "deserializeStructBody",
+        MethodType.methodType(Object.class, String[].class, MethodHandle[].class,
+            MethodHandle.class, MethodHandle.class, Class.class, Object.class));
+    var boundBody = MethodHandles.insertArguments(bodyMH, 0, fieldNames, traitDeserialize,
+        ctorHandle, okCtor, okClass, deserializer);
+    var bodyFunc = Func.anon(boundBody, new Object[0]);
+
+    // callStructValue: (receiver, name, numFields, body) -> Result
+    return callStructValue.invoke(deserializer, structName, fieldNames.length, bodyFunc);
+  }
+
+  /**
+   * Body callback for struct deserialization. Deserializes each field using the provider's
+   * deserialize function, then constructs the struct via the constructor handle.
+   * <p>
+   * Each provider.deserialize(deserializer) returns Result.T[FieldType, E].
+   * We unwrap the Ok value; if any field returns Err, propagate it immediately.
+   */
+  public static Object deserializeStructBody(String[] fieldNames,
+      MethodHandle[] traitDeserialize, MethodHandle ctorHandle,
+      MethodHandle okCtor, Class<?> okClass,
+      Object deserializer) throws Throwable {
+    var fieldValues = new Object[fieldNames.length];
+    for (int i = 0; i < fieldNames.length; i++) {
+      // provider.deserialize(deserializer) -> Result.T[FieldType, E]
+      var result = traitDeserialize[i].invoke(deserializer);
+      if (!okClass.isInstance(result)) {
+        return result; // propagate the Err variant
+      }
+      // Unwrap Ok._0
+      fieldValues[i] = okClass.getField("_0").get(result);
+    }
+    // Construct the struct: new Person(name, age, ...)
+    var struct = ctorHandle.invokeWithArguments(fieldValues);
+    // Wrap in Ok
+    return okCtor.invoke(struct);
   }
 }

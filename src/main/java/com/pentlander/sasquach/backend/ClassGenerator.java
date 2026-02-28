@@ -441,12 +441,14 @@ class ClassGenerator {
   private static ConstantDesc[] structBootstrapArgs(TModuleStruct.DeriveTarget.StructTarget st) {
     var fieldNames = st.fieldNames();
     var providers = st.providerModules();
-    var args = new ConstantDesc[fieldNames.size() + providers.size()];
+    // Layout: [targetClassDesc, fieldName0, ..., provider0, ...]
+    var args = new ConstantDesc[1 + fieldNames.size() + providers.size()];
+    args[0] = st.targetType().classDesc();
     for (int i = 0; i < fieldNames.size(); i++) {
-      args[i] = fieldNames.get(i).toString();
+      args[1 + i] = fieldNames.get(i).toString();
     }
     for (int i = 0; i < providers.size(); i++) {
-      args[fieldNames.size() + i] = providers.get(i).toString();
+      args[1 + fieldNames.size() + i] = providers.get(i).toString();
     }
     return args;
   }
