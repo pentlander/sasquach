@@ -1,9 +1,11 @@
 package com.pentlander.sasquach.rdparser;
 
 import com.pentlander.sasquach.AbstractRangedError;
+import com.pentlander.sasquach.Error.Phase;
 import com.pentlander.sasquach.Preconditions;
 import com.pentlander.sasquach.Range;
 import com.pentlander.sasquach.RangedErrorList;
+import com.pentlander.sasquach.Source;
 import com.pentlander.sasquach.rdparser.Parser.Child.ChildToken;
 import com.pentlander.sasquach.rdparser.Parser.Child.ChildTree;
 import com.pentlander.sasquach.rdparser.Parser.Event.EventKind;
@@ -72,7 +74,7 @@ public class Parser {
   }
 
   Token peekToken() {
-    return tokens.get(current);
+    return current < tokens.size() ? tokens.get(current) : tokens.getLast();
   }
 
   TokenType peek() {
@@ -122,27 +124,57 @@ public class Parser {
     if (eat(tokenType)) {
       return;
     }
-
-    var tokenFound = current < tokens.size() ? tokens.get(current) : null;
-    var msg = "expected '%s', but found: %s".formatted(tokenType, tokenFound);
-    addError(tokenType.toString());
-    System.err.println(msg);
+    addError("'" + tokenType + "'");
   }
 
-  private void addError(String expected) {
+  void addError(String expected) {
+    addError(ParseError.Kind.EXPECTED_TOKEN, expected, null);
+  }
+
+  void addError(ParseError.Kind kind, String expected, @Nullable String hint) {
     var tokenFound = peekToken();
-    var msg = "expected '%s', but found: %s".formatted(expected, tokenFound);
-    errors.add(new ParseError(msg, tokenFound.range()));
+    var foundDesc = tokenFound.type() == TokenType.EOF
+        ? "end of file"
+        : "'" + tokenFound.lexeme() + "'";
+    var msg = "expected %s, but found %s".formatted(expected, foundDesc);
+    errors.add(new ParseError(kind, msg, hint, tokenFound.range()));
   }
 
   static class ParseError extends AbstractRangedError {
-    protected ParseError(String message, Range range) {
+    enum Kind {
+      EXPECTED_TOKEN,
+      UNEXPECTED_TOKEN,
+      UNCLOSED_DELIMITER,
+    }
+
+    private final Kind kind;
+    private final @Nullable String hint;
+
+    ParseError(Kind kind, String message, @Nullable String hint, Range range) {
       super(message, range, null);
+      this.kind = kind;
+      this.hint = hint;
+    }
+
+    Kind kind() { return kind; }
+    @Nullable String hint() { return hint; }
+
+    @Override
+    public Phase phase() { return Phase.PARSE; }
+
+    @Override
+    public String toPrettyString(Source source) {
+      var sb = new StringBuilder();
+      sb.append(getMessage()).append('\n');
+      sb.append(source.highlight(range));
+      if (hint != null) {
+        sb.append('\n').append("hint: ").append(hint);
+      }
+      return sb.toString();
     }
   }
 
   MarkClosed advanceWithError(MarkOpened mark, String error) {
-    System.err.println("error: " + error);
     addError(error);
     advance();
     return close(mark, TreeKind.ERROR_TREE);

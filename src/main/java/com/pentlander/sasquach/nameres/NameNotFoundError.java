@@ -17,6 +17,9 @@ public record NameNotFoundError(Name name, Range range, String nodeType, List<St
   }
 
   @Override
+  public Phase phase() { return Phase.NAME; }
+
+  @Override
   public String toPrettyString(Source source) {
     var matchesStr = "";
     if (!suggestions.isEmpty()) {

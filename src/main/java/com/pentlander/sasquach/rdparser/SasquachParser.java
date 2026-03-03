@@ -10,6 +10,7 @@ import com.pentlander.sasquach.ast.CompilationUnit;
 import com.pentlander.sasquach.rdparser.Parser.Mark;
 import com.pentlander.sasquach.rdparser.Parser.MarkClosed;
 import com.pentlander.sasquach.rdparser.Parser.MarkOpened;
+import com.pentlander.sasquach.rdparser.Parser.ParseError;
 import com.pentlander.sasquach.rdparser.Parser.Tree;
 import com.pentlander.sasquach.rdparser.Parser.TreeKind;
 import com.pentlander.sasquach.rdparser.Scanner.TokenType;
@@ -65,6 +66,9 @@ public class SasquachParser {
     var mark = expectOpen(TYPE_NAME);
     if (p.at(L_CURLY)) {
       struct();
+    } else if (!p.isAtEnd() && !p.at(EOF)) {
+      p.addError(ParseError.Kind.EXPECTED_TOKEN, "'{'",
+          "module body must be enclosed in '{' ... '}'");
     }
 
     p.close(mark, TreeKind.MODULE);
@@ -75,17 +79,41 @@ public class SasquachParser {
     return struct(mark);
   }
 
-  // Struct = '{' '}'
+  // Struct = '{' StructStatement (',' StructStatement)* ','? '}'
   private MarkClosed struct(MarkOpened mark) {
-    do {
-      structStatement();
-      if (!p.at(R_CURLY)) {
-        p.expect(COMMA);
+    while (!p.at(R_CURLY) && !p.isAtEnd()) {
+      if (isStructStatementStart()) {
+        structStatement();
+        if (!p.at(R_CURLY)) {
+          if (!p.eat(COMMA)) {
+            // Auto-recover: next token starts a valid statement or closes struct
+            if (isStructStatementStart() || p.at(R_CURLY)) {
+              p.addError(ParseError.Kind.EXPECTED_TOKEN, "','",
+                  "add ',' between struct members");
+            } else {
+              // Skip unexpected tokens until we can recover
+              p.addError(ParseError.Kind.EXPECTED_TOKEN, "',' or '}'", null);
+              while (!p.at(R_CURLY) && !p.at(COMMA) && !isStructStatementStart() && !p.isAtEnd()) {
+                p.advance();
+              }
+              p.eat(COMMA); // consume recovery comma if found
+            }
+          }
+        }
+      } else {
+        // Can't start a statement here — skip the token
+        p.advanceWithError("struct member (use, type, value name, or '..')");
       }
-    } while (!p.at(R_CURLY) && !p.isAtEnd());
-
+    }
     p.expect(R_CURLY);
     return p.close(mark, TreeKind.EXPR_STRUCT);
+  }
+
+  private boolean isStructStatementStart() {
+    return switch (p.peek()) {
+      case USE, TYPE, TYPEALIAS, VALUE_NAME, DOT_DOT -> true;
+      default -> false;
+    };
   }
 
   // TypeParamList = '[' Identifier (',' Identifier)* ']'
@@ -180,6 +208,13 @@ public class SasquachParser {
 
   // FunctionParamList = '(' FunctionParam? (',' FunctionParam)* ')'
   private void functionParamList() {
+    if (!p.at(L_PAREN)) {
+      p.addError(ParseError.Kind.EXPECTED_TOKEN, "'('",
+          "function parameter list must start with '('");
+      var mark = p.open();
+      p.close(mark, TreeKind.FUNCTION_PARAM_LIST);
+      return;
+    }
     assertTree(
         L_PAREN,
         TreeKind.FUNCTION_PARAM_LIST,
@@ -201,6 +236,13 @@ public class SasquachParser {
 
   // TypeAnnotation = ':' TypeExpr
   private void typeAnnotation() {
+    if (!p.at(COLON)) {
+      p.addError(ParseError.Kind.EXPECTED_TOKEN, "':'",
+          "type annotations use ':' (e.g. 'name: Type')");
+      var mark = p.open();
+      p.close(mark, TreeKind.TYPE_ANNOTATION);
+      return;
+    }
     var mark = expectOpen(COLON);
     typeExpr();
     p.close(mark, TreeKind.TYPE_ANNOTATION);
@@ -215,10 +257,15 @@ public class SasquachParser {
 
   // TypeExpr = StructType | NamedType | FunctionType | TupleType
   void typeExpr() {
-    checkStart(this::isTypeExprStart, "type expr");
+    if (!isTypeExprStart()) {
+      p.addError(ParseError.Kind.EXPECTED_TOKEN,
+          "type (e.g. 'Int', 'String', '{...}', or 'fn(...) -> ...')", null);
+      var mark = p.open();
+      p.close(mark, TreeKind.ERROR_TREE);
+      return;
+    }
 
     var mark = p.open();
-    boolean isError = false;
     switch (p.peek()) {
       // StructType
       case L_CURLY -> structType();
@@ -228,9 +275,9 @@ public class SasquachParser {
       case FN -> functionType();
       // TupleType
       case L_PAREN -> tupleType();
-      default -> isError = true;
+      default -> {} // unreachable due to isTypeExprStart check
     }
-    p.close(mark, !isError ? TreeKind.TYPE_EXPR : TreeKind.ERROR_TREE);
+    p.close(mark, TreeKind.TYPE_EXPR);
   }
 
   void commaSeparated(TokenType endToken, Supplier<Boolean> checkShouldParse, Runnable parser, TokenType... recoveryTokens) {
@@ -256,7 +303,12 @@ public class SasquachParser {
   }
 
   private void qualifiedName() {
-    assertAt(TYPE_NAME, VALUE_NAME);
+    if (!p.at(TYPE_NAME) && !p.at(VALUE_NAME)) {
+      p.addError("qualified name (e.g. 'std/Option')");
+      var mark = p.open();
+      p.close(mark, TreeKind.QUALIFIED_NAME);
+      return;
+    }
     var mark = p.open();
     p.advance();
     do {
@@ -307,7 +359,6 @@ public class SasquachParser {
     if (p.at(L_BRACK)) {
       typeParamList();
     }
-    assertAt(L_PAREN);
     functionParamList();
     if (p.eat(COLON)) {
       typeExpr();
@@ -575,16 +626,25 @@ public class SasquachParser {
           p.close(mark, TreeKind.EXPR_VAR_REF);
           opState.addOperand(mark);
           opState.toggleState();
-        } else if (p.at(R_PAREN) && opState.isOpen() && opState.peekOperator() == Operator.APPLY) {
-          opState.popOperator();
-          // Pop the function expr
-          var mark = p.openBefore(opState.popOperand());
-          p.advance();
-          p.close(mark, TreeKind.EXPR_APPLY);
-          opState.addOperand(mark);
-          opState.toggleState();
+        } else if (p.at(R_PAREN) && opState.isOpen()) {
+          // Reduce any pending operators (e.g. trailing comma SEPARATOR) to get back to APPLY
+          while (!opState.operatorsEmpty() && opState.peekOperator() != Operator.APPLY) {
+            reduceOperator(opState);
+          }
+          if (!opState.operatorsEmpty() && opState.peekOperator() == Operator.APPLY) {
+            opState.popOperator();
+            // Pop the function expr
+            var mark = p.openBefore(opState.popOperand());
+            p.advance();
+            p.close(mark, TreeKind.EXPR_APPLY);
+            opState.addOperand(mark);
+            opState.toggleState();
+          } else {
+            p.advanceWithError("expression");
+            shouldContinue = false;
+          }
         } else {
-          p.advanceWithError("invalid expr");
+          p.advanceWithError("expression");
           shouldContinue = false;
         }
       }
@@ -629,6 +689,10 @@ public class SasquachParser {
             p.advance();
           }
         } else {
+          if (opState.isOpen()) {
+            p.addError(ParseError.Kind.UNCLOSED_DELIMITER, "')'",
+                "add ')' to close the function call");
+          }
           while (!opState.operatorsEmpty()) {
             reduceOperator(opState);
           }
@@ -658,18 +722,27 @@ public class SasquachParser {
       }
       case LOOP -> {
         p.advance();
-        p.expect(L_PAREN);
-        var varDeclsMark = p.open();
-        commaSeparated(R_PAREN, () -> p.at(LET), this::varDecl);
-        p.close(varDeclsMark, TreeKind.LOOP_VAR_DECLS);
+        if (p.eat(L_PAREN)) {
+          var varDeclsMark = p.open();
+          commaSeparated(R_PAREN, () -> p.at(LET), this::varDecl);
+          p.close(varDeclsMark, TreeKind.LOOP_VAR_DECLS);
+        } else {
+          p.addError("'('");
+          // Emit empty var decls so the tree shape is consistent
+          var varDeclsMark = p.open();
+          p.close(varDeclsMark, TreeKind.LOOP_VAR_DECLS);
+        }
         p.expect(ARROW);
         expr();
         yield p.close(mark, TreeKind.EXPR_LOOP);
       }
       case RECUR -> {
         p.advance();
-        p.expect(L_PAREN);
-        commaSeparated(R_PAREN, this::atExprStart, this::expr);
+        if (!p.eat(L_PAREN)) {
+          p.addError("'('");
+        } else {
+          commaSeparated(R_PAREN, this::atExprStart, this::expr);
+        }
         yield p.close(mark, TreeKind.EXPR_RECUR);
       }
       case IF -> {
@@ -685,6 +758,14 @@ public class SasquachParser {
         p.advance();
         expr();
         p.expect(L_CURLY);
+        if (!p.at(R_CURLY) && !isPatternStart()) {
+          p.addError(ParseError.Kind.EXPECTED_TOKEN,
+              "match pattern (type name like 'Some', 'None', etc.)", null);
+          // Skip tokens until we find a pattern start, comma, or closing brace
+          while (!p.at(R_CURLY) && !isPatternStart() && !p.isAtEnd()) {
+            p.advance();
+          }
+        }
         commaSeparated(R_CURLY, this::isPatternStart, this::branch);
         yield p.close(mark, TreeKind.EXPR_MATCH);
       }
@@ -706,7 +787,9 @@ public class SasquachParser {
         } else if (p.eat(R_PAREN)) {
           yield p.close(mark, TreeKind.EXPR_PAREN);
         } else {
-          yield p.close(mark, TreeKind.ERROR_TREE);
+          p.addError(ParseError.Kind.UNCLOSED_DELIMITER, "')'",
+              "add ')' to close the parenthesized expression");
+          yield p.close(mark, TreeKind.EXPR_PAREN);
         }
       }
       case STRUCT -> {
@@ -736,7 +819,7 @@ public class SasquachParser {
         expr();
         yield p.close(mark, TreeKind.EXPR_NOT);
       }
-      default -> p.advanceWithError(mark, "failed");
+      default -> p.advanceWithError(mark, "expression");
     };
   }
 
@@ -774,7 +857,7 @@ public class SasquachParser {
       }
       default -> {
         if (!p.isAtEnd()) {
-          p.advanceWithError("unexpected token '%s'".formatted(p.peekToken()));
+          p.advanceWithError("struct member");
         }
       }
     }

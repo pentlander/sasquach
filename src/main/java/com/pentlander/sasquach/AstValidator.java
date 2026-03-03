@@ -171,6 +171,9 @@ public class AstValidator {
 
   record SizeMismatchError(String message, Range range) implements RangedError {
     @Override
+    public Phase phase() { return Phase.VALIDATE; }
+
+    @Override
     public String toPrettyString(Source source) {
       return message + "\n" + source.highlight(range);
     }
@@ -191,6 +194,9 @@ public class AstValidator {
   }
 
   record DuplicationError(String message, List<Range.Single> ranges) implements RangedError {
+    @Override
+    public Phase phase() { return Phase.VALIDATE; }
+
     @Override
     public Range range() {
       return ranges.getFirst();
@@ -216,5 +222,8 @@ public class AstValidator {
     ) {
       super("Type annotation required for function " + nodeKind, range, null);
     }
+
+    @Override
+    public Phase phase() { return Phase.VALIDATE; }
   }
 }

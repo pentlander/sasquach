@@ -8,6 +8,9 @@ import com.pentlander.sasquach.ast.id.Identifier;
 record DuplicateNameError(Identifier identifier, Identifier existingIdentifier) implements
     RangedError {
   @Override
+  public Phase phase() { return Phase.NAME; }
+
+  @Override
   public Range range() {
     return identifier.range();
   }

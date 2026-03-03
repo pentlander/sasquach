@@ -195,17 +195,26 @@ public class Compiler {
     return Result.SUCCESS;
   }
 
+  private static final int MAX_DISPLAYED_ERRORS = 10;
+
   static void printErrors(Sources sources, List<? extends Error> errors) {
-    if (!errors.isEmpty()) {
-      for (Error compileError : errors) {
-        var message = switch (compileError) {
-          case BasicError basicError -> "error: %s\n".formatted(basicError.toPrettyString(sources));
-          case RangedError rangedError ->
-              "%s:\nerror: %s\n".formatted(rangedError.range(),
-                  rangedError.toPrettyString(sources));
-        };
-        System.out.print(message);
-      }
+    if (errors.isEmpty()) return;
+    int displayed = Math.min(errors.size(), MAX_DISPLAYED_ERRORS);
+    for (int i = 0; i < displayed; i++) {
+      Error compileError = errors.get(i);
+      var label = compileError.phase().label();
+      var phaseStr = label.isEmpty() ? "" : "[%s] ".formatted(label);
+      var message = switch (compileError) {
+        case BasicError basicError -> "%serror: %s\n".formatted(phaseStr, basicError.toPrettyString(sources));
+        case RangedError rangedError ->
+            "%s:\n%serror: %s\n".formatted(rangedError.range(), phaseStr,
+                rangedError.toPrettyString(sources));
+      };
+      System.out.print(message);
+    }
+    int remaining = errors.size() - displayed;
+    if (remaining > 0) {
+      System.out.printf("... and %d more error%s%n", remaining, remaining == 1 ? "" : "s");
     }
   }
 

@@ -979,6 +979,9 @@ public class MemberScopedTypeResolver {
     }
 
     @Override
+    public Phase phase() { return Phase.TYPE; }
+
+    @Override
     public String getMessage() {
       if (resolvedTypeVarType != null) {
         return "Type '%s' should be '%s', but found '%s'".formatted(
@@ -999,9 +1002,15 @@ public class MemberScopedTypeResolver {
     TypeMismatchError(String message, Range range) {
       this(message, range, null);
     }
+
+    @Override
+    public Phase phase() { return Phase.TYPE; }
   }
 
   record TypeLookupError(String message, Range range) implements RangedError {
+    @Override
+    public Phase phase() { return Phase.TYPE; }
+
     @Override
     public String toPrettyString(Source source) {
       return """
@@ -1012,6 +1021,9 @@ public class MemberScopedTypeResolver {
   }
 
   record MatchNotExhaustive(String message, Range range) implements RangedError {
+    @Override
+    public Phase phase() { return Phase.TYPE; }
+
     @Override
     public String toPrettyString(Source source) {
       return """
