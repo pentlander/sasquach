@@ -329,6 +329,7 @@ public class MemberScopedNameResolver {
       case Match match -> resolve(match);
       case Not not -> resolve(not.expression());
       case Negate negate -> resolve(negate.expression());
+      case StringTemplate strTmpl -> strTmpl.expressions().forEach(this::resolve);
     }
   }
 

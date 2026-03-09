@@ -401,6 +401,12 @@ public class MemberScopedTypeResolver {
         var tExpr = infer(innerExpr);
         yield new TNegate(tExpr, range);
       }
+      case StringTemplate strTmpl -> {
+        var typedExprs = strTmpl.expressions().stream()
+            .map(e -> check(e, BuiltinType.STRING))
+            .toList();
+        yield new TStringTemplate(strTmpl.parts(), typedExprs, strTmpl.range());
+      }
     };
 
     memoizeExpr(expr,

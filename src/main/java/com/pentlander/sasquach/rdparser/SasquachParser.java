@@ -705,7 +705,7 @@ public class SasquachParser {
 
   private boolean atExprDelimitedStart() {
     return switch (p.peek()) {
-      case TRUE, FALSE, INT_LIKE, DOUBLE_LIKE, CHAR, STRING, FN, STRUCT, LOOP, RECUR, MATCH, L_PAREN, L_CURLY,
+      case TRUE, FALSE, INT_LIKE, DOUBLE_LIKE, CHAR, STRING, STRING_START, FN, STRUCT, LOOP, RECUR, MATCH, L_PAREN, L_CURLY,
            MINUS, BANG, IF -> true;
       default -> false;
     };
@@ -719,6 +719,20 @@ public class SasquachParser {
       case TRUE, FALSE, INT_LIKE, DOUBLE_LIKE, CHAR, STRING -> {
         p.advance();
         yield p.close(mark, TreeKind.EXPR_LITERAL);
+      }
+      case STRING_START -> {
+        // "hello ${expr1}, age ${expr2} end"
+        // Tokens: STRING_START("hello ") <expr> STRING_END_INTERP STRING_MID(", age ") <expr> STRING_END_INTERP STRING_END(" end")
+        p.advance(); // consume STRING_START
+        expr();      // parse the interpolated expression
+        p.expect(STRING_END_INTERP);
+        while (p.at(STRING_MID)) {
+          p.advance(); // consume STRING_MID
+          expr();      // parse the next interpolated expression
+          p.expect(STRING_END_INTERP);
+        }
+        p.expect(STRING_END);
+        yield p.close(mark, TreeKind.EXPR_STRING_TEMPLATE);
       }
       case LOOP -> {
         p.advance();

@@ -261,6 +261,32 @@ public class AstBuilder {
         };
         yield new Value(type, literalValue, token.range());
       }
+      case TreeKind.EXPR_STRING_TEMPLATE -> {
+        // Children alternate: STRING_START token, expr, STRING_END_INTERP token,
+        //   [STRING_MID token, expr, STRING_END_INTERP token]*, STRING_END token
+        var parts = new ArrayList<String>();
+        var expressions = new ArrayList<Expression>();
+
+        // First part (STRING_START)
+        var startToken = tr.expectToken(TokenType.STRING_START);
+        parts.add(requireNonNull(startToken.literal()));
+
+        // Middle segments
+        expressions.add(expectExpr(tr));
+        tr.expectToken(TokenType.STRING_END_INTERP);
+        while (tr.peekToken() != null && tr.peekToken().hasType(TokenType.STRING_MID)) {
+          var midToken = tr.expectToken(TokenType.STRING_MID);
+          parts.add(requireNonNull(midToken.literal()));
+          expressions.add(expectExpr(tr));
+          tr.expectToken(TokenType.STRING_END_INTERP);
+        }
+
+        // Final part (STRING_END)
+        var endToken = tr.expectToken(TokenType.STRING_END);
+        parts.add(requireNonNull(endToken.literal()));
+
+        yield new StringTemplate(List.copyOf(parts), List.copyOf(expressions), tr.range());
+      }
       case TreeKind.EXPR_MEMBER_ACCESS -> {
         var expr = expectExpr(tr);
         tr.expectToken(TokenType.DOT);

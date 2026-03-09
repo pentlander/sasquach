@@ -466,6 +466,47 @@ final class ExpressionGenerator {
         }
         cob.labelBinding(endLabel);
       }
+      case TStringTemplate strTmpl -> {
+        // Build the recipe string for StringConcatFactory.
+        // Literal parts are inlined as constants, interpolated values use \1 placeholder.
+        var parts = strTmpl.parts();
+        var exprs = strTmpl.expressions();
+        var recipe = new StringBuilder();
+        for (int i = 0; i < parts.size(); i++) {
+          recipe.append(parts.get(i));
+          if (i < exprs.size()) {
+            recipe.append('\1');
+          }
+        }
+
+        // Push each interpolated expression onto the stack
+        for (var expr : exprs) {
+          generate(expr);
+        }
+
+        // Build the method type: (String, String, ...) -> String
+        var paramDescs = exprs.stream()
+            .map(e -> type(e).classDesc())
+            .toArray(ClassDesc[]::new);
+        var concatMethodType = MethodTypeDesc.of(ConstantDescs.CD_String, paramDescs);
+
+        // invokedynamic to StringConcatFactory.makeConcatWithConstants
+        cob.invokedynamic(DynamicCallSiteDesc.of(
+            MethodHandleDesc.ofMethod(
+                DirectMethodHandleDesc.Kind.STATIC,
+                ClassDesc.of("java.lang.invoke.StringConcatFactory"),
+                "makeConcatWithConstants",
+                MethodTypeDesc.of(
+                    ClassDesc.of("java.lang.invoke.CallSite"),
+                    ClassDesc.of("java.lang.invoke.MethodHandles$Lookup"),
+                    ConstantDescs.CD_String,
+                    ClassDesc.of("java.lang.invoke.MethodType"),
+                    ConstantDescs.CD_String,
+                    ClassDesc.ofDescriptor("[Ljava/lang/Object;"))),
+            "makeConcatWithConstants",
+            concatMethodType,
+            recipe.toString()));
+      }
       case TypedExprWrapper _ -> throw new IllegalStateException("Unrecognized expression: " + expression);
       case TThisExpr _ -> {
         if (context.isStatic()) {

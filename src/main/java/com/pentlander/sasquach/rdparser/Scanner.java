@@ -10,7 +10,9 @@ import com.pentlander.sasquach.Range;
 import com.pentlander.sasquach.Range.Multi;
 import com.pentlander.sasquach.Range.Single;
 import com.pentlander.sasquach.Source;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -38,6 +40,8 @@ public class Scanner {
   private final Source source;
   private final List<Token> tokens = new ArrayList<>();
   private final List<Integer> newlineTokenIndexes = new ArrayList<>();
+  /** Tracks brace depth for each nested string interpolation. */
+  private final Deque<Integer> interpBraceDepth = new ArrayDeque<>();
   private int start = 0;
   private int startLine = 0;
   private int startLineIdx = 0;
@@ -113,7 +117,20 @@ public class Scanner {
   }
 
   private void addString() {
+    // start points at the opening '"', current is just past it
+    int contentStart = current;
+
     while (peek() != '"' && peek() != '\n' && !isAtEnd()) {
+      if (peek() == '$' && peekNext() == '{') {
+        // Found interpolation: emit STRING_START or STRING_MID
+        String value = sourceStr().substring(contentStart, current);
+        var tokenType = tokens.isEmpty() || !tokens.getLast().hasType(STRING_END_INTERP)
+            ? STRING_START : STRING_MID;
+        addToken(tokenType, value);
+        current += 2; // skip past "${"
+        interpBraceDepth.push(0);
+        return; // return to main scan loop to scan the interpolated expression
+      }
       advance();
     }
 
@@ -125,9 +142,16 @@ public class Scanner {
     // The closing "
     advance();
 
-    // Trim the surrounding quotes.
-    String value = sourceStr().substring(start + 1, current - 1);
-    addToken(STRING, value);
+    // Check if this closes an interpolated string or is a plain string
+    if (!tokens.isEmpty() && tokens.getLast().hasType(STRING_END_INTERP)) {
+      // Final segment of an interpolated string
+      String value = sourceStr().substring(contentStart, current - 1);
+      addToken(STRING_END, value);
+    } else {
+      // Plain string with no interpolation
+      String value = sourceStr().substring(start + 1, current - 1);
+      addToken(STRING, value);
+    }
   }
 
   private void addNumber() {
@@ -175,8 +199,32 @@ public class Scanner {
     switch (c) {
       case '(' -> addToken(L_PAREN);
       case ')' -> addToken(R_PAREN);
-      case '{' -> addToken(L_CURLY);
-      case '}' -> addToken(R_CURLY);
+      case '{' -> {
+        if (!interpBraceDepth.isEmpty()) {
+          interpBraceDepth.push(interpBraceDepth.pop() + 1);
+        }
+        addToken(L_CURLY);
+      }
+      case '}' -> {
+        if (!interpBraceDepth.isEmpty()) {
+          int depth = interpBraceDepth.peek();
+          if (depth == 0) {
+            // This '}' closes the interpolation — emit STRING_END_INTERP and
+            // resume scanning the rest of the string
+            interpBraceDepth.pop();
+            addToken(STRING_END_INTERP);
+            // Reset start for the next string segment
+            start = current;
+            startLine = currentLine;
+            startLineIdx = currentLineIdx;
+            addString();
+            return;
+          } else {
+            interpBraceDepth.push(depth - 1);
+          }
+        }
+        addToken(R_CURLY);
+      }
       case '[' -> addToken(L_BRACK);
       case ']' -> addToken(R_BRACK);
       case ',' -> addToken(COMMA);
@@ -278,6 +326,13 @@ public class Scanner {
 
     TYPE_NAME, VALUE_NAME, CHAR, STRING, INT_LIKE, DOUBLE_LIKE,
 
+    // String interpolation: "hello ${name}, age ${age} end"
+    // Tokens: STRING_START("hello ") <expr> STRING_END_INTERP STRING_MID(", age ") <expr> STRING_END_INTERP STRING_END(" end")
+    STRING_START,      // opening segment: "hello ${
+    STRING_MID,        // middle segment:  }, age ${
+    STRING_END_INTERP, // the } that closes an interpolated expression
+    STRING_END,        // closing segment: } end"
+
     ERROR_TOKEN, EOF;
 
     @Override
@@ -331,6 +386,10 @@ public class Scanner {
         case VALUE_NAME -> "value name (starts with lowercase)";
         case CHAR -> "Char";
         case STRING -> "String";
+        case STRING_START -> "string interpolation start";
+        case STRING_MID -> "string interpolation middle";
+        case STRING_END_INTERP -> "string interpolation end expression";
+        case STRING_END -> "string interpolation end";
         case INT_LIKE -> "Int";
         case DOUBLE_LIKE -> "Double";
         case ERROR_TOKEN -> "Error";

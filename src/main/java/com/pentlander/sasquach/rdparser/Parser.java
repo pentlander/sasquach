@@ -257,6 +257,7 @@ public class Parser {
     PATTERN, MATCH_BRANCH,
     LOOP_VAR_DECLS,
     EXPR_BIN_BOOLEAN,
+    EXPR_STRING_TEMPLATE,
   }
 
   // Need to attach a Range to the tree

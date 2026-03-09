@@ -5,7 +5,7 @@ import com.pentlander.sasquach.ast.Node;
 
 public sealed interface Expression extends Node permits ArrayValue, BinaryExpression, Block,
     ForeignFieldAccess, Function, FunctionCall, IfExpression, Loop, Match, MemberAccess, Negate,
-    Not, PipeOperator, PrintStatement, Recur, Struct, Value, VarReference,
+    Not, PipeOperator, PrintStatement, Recur, StringTemplate, Struct, Value, VarReference,
     VariableDeclaration {
   Range range();
 }
