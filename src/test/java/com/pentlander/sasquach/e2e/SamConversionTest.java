@@ -142,6 +142,58 @@ public class SamConversionTest extends BaseTest {
     assertThat(ex).hasMessageContaining("No method");
   }
 
+  @Test
+  void tryCall_success() throws Exception {
+    var clazz = compile("""
+        Main {
+          use foreign com/pentlander/sasquach/runtime/Stdlib,
+          use foreign com/pentlander/sasquach/runtime/Stdlib$TryResult,
+          use foreign java/util/Objects,
+          main = fn(): String -> {
+            let result = Stdlib#tryCall(fn() -> "hello")
+            if Objects#isNull(TryResult#exception(result)) {
+              TryResult#item(result)
+            } else {
+              "error"
+            }
+          }
+        }
+        """);
+    String result = invokeMain(clazz);
+    assertThat(result).isEqualTo("hello");
+  }
+
+  @Test
+  void tryCall_exception() throws Exception {
+    cl.linkClass(ThrowingHelper.class);
+    var clazz = compile("""
+        Main {
+          use foreign com/pentlander/sasquach/runtime/Stdlib,
+          use foreign com/pentlander/sasquach/runtime/Stdlib$TryResult,
+          use foreign com/pentlander/sasquach/e2e/SamConversionTest$ThrowingHelper,
+          use foreign java/util/Objects,
+          use foreign java/lang/Exception,
+          main = fn(): String -> {
+            let result = Stdlib#tryCall(fn() -> ThrowingHelper#boom())
+            if Objects#isNull(TryResult#exception(result)) {
+              "unexpected success"
+            } else {
+              Exception#getMessage(TryResult#exception(result))
+            }
+          }
+        }
+        """);
+    String result = invokeMain(clazz);
+    assertThat(result).isEqualTo("kaboom");
+  }
+
+  /** Helper that always throws, for testing tryCall exception path. */
+  public static class ThrowingHelper {
+    public static String boom() {
+      throw new RuntimeException("kaboom");
+    }
+  }
+
   /** A non-SAM interface — has multiple abstract methods. */
   public interface NonSamInterface {
     String first();
