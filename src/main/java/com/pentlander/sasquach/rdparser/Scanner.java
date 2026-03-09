@@ -220,6 +220,7 @@ public class Scanner {
             addString();
             return;
           } else {
+            interpBraceDepth.pop();
             interpBraceDepth.push(depth - 1);
           }
         }

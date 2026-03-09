@@ -497,12 +497,12 @@ final class ExpressionGenerator {
                 ClassDesc.of("java.lang.invoke.StringConcatFactory"),
                 "makeConcatWithConstants",
                 MethodTypeDesc.of(
-                    ClassDesc.of("java.lang.invoke.CallSite"),
-                    ClassDesc.of("java.lang.invoke.MethodHandles$Lookup"),
+                    ConstantDescs.CD_CallSite,
+                    ConstantDescs.CD_MethodHandles_Lookup,
                     ConstantDescs.CD_String,
-                    ClassDesc.of("java.lang.invoke.MethodType"),
+                    ConstantDescs.CD_MethodType,
                     ConstantDescs.CD_String,
-                    ClassDesc.ofDescriptor("[Ljava/lang/Object;"))),
+                    ConstantDescs.CD_Object.arrayType())),
             "makeConcatWithConstants",
             concatMethodType,
             recipe.toString()));

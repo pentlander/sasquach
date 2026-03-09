@@ -27,23 +27,21 @@ public class ScannerInterpolationTest {
 
   @Test
   void innerStringInInterpolation() {
-    // This represents: "value: ${if true { "yes" } else { "no" }}"
-    // The inner "yes" and "no" are string literals inside the interpolated expression
-    var sasqSource = "Main {\n  main = fn(): String -> \"value: ${if true { \"yes\" } else { \"no\" }}\"\n}\n";
-    var result = scan(sasqSource);
+    var result = scan("""
+        Main {
+          main = fn(): String -> {
+            let cond = true
+            "value: ${if cond { "yes" } else { "no" }}"
+          }
+        }
+        """);
     var types = result.tokens().stream().map(Scanner.Token::type).toList();
-    var literals = result.tokens().stream()
-        .filter(t -> t.type().toString().contains("string") || t.type() == TokenType.STRING
-            || t.type() == TokenType.STRING_START || t.type() == TokenType.STRING_MID
-            || t.type() == TokenType.STRING_END || t.type() == TokenType.STRING_END_INTERP)
-        .toList();
-    // Should have: STRING_START, ... STRING("yes"), ... STRING("no"), ... STRING_END_INTERP, STRING_END
     assertThat(types).contains(TokenType.STRING_START, TokenType.STRING_END_INTERP, TokenType.STRING_END);
-    // Verify we got the inner strings too
-    var stringTokens = result.tokens().stream()
+    // Verify inner strings were scanned correctly
+    var stringLiterals = result.tokens().stream()
         .filter(t -> t.type() == TokenType.STRING)
         .map(Scanner.Token::literal)
         .toList();
-    assertThat(stringTokens).contains("yes", "no");
+    assertThat(stringLiterals).contains("yes", "no");
   }
 }
